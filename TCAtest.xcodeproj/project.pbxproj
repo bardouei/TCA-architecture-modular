@@ -138,8 +138,8 @@
 				26B27C4D2EED92EB003E5177 /* NetworkCore */,
 				26B27C4E2EED92EB003E5177 /* StorageCore */,
 				2625C8B12EED9E4500BCD48D /* AppFeature */,
-				2625C8B22EED9F0700BCD48D /* FeatureHome */,
 				2625C8B32EED9F0700BCD48D /* FeatureSplash */,
+				2625C8B22EED9F0700BCD48D /* FeatureHome */,
 				2625C8D02EEDA5BF00BCD48D /* TCAAdapters */,
 			);
 			path = Packages;

@@ -5,15 +5,31 @@
 //  Created by baner on 12/13/25.
 //
 
+import Foundation
 import ComposableArchitecture
-import StorageCore
+
+public struct CacheClient : Sendable {
+    public var load: @Sendable (String) async -> Data?
+    public var save: @Sendable (String, Data) async -> Void
+    
+    public init(
+        load: @escaping @Sendable (String) async -> Data?,
+        save: @escaping @Sendable (String, Data) async -> Void
+    ) {
+        self.load = load
+        self.save = save
+    }
+}
 
 private enum CacheClientKey: DependencyKey {
-    static let liveValue: CacheService = DiskCache()
+    static let liveValue = CacheClient(
+        load: { _ in nil },
+        save: { _, _ in }
+    )
 }
 
 public extension DependencyValues {
-    var cache: CacheService {
+    var cache: CacheClient {
         get { self[CacheClientKey.self] }
         set { self[CacheClientKey.self] = newValue }
     }

@@ -11,7 +11,7 @@ public struct Post: Codable, Equatable, Sendable, Identifiable {
     public let id: Int
     public let title: String
     public let body: String
-
+    
     public init(id: Int, title: String, body: String) {
         self.id = id
         self.title = title
