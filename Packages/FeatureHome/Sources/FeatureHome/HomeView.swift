@@ -7,50 +7,39 @@
 
 import SwiftUI
 import ComposableArchitecture
+import PostDetailFeature
 
 public struct HomeView: View {
 
-  let store: StoreOf<HomeFeature>
+    let store: StoreOf<HomeFeature>
 
-  public init(store: StoreOf<HomeFeature>) {
-    self.store = store
-  }
+    public init(store: StoreOf<HomeFeature>) {
+        self.store = store
+    }
 
-  public var body: some View {
-    ZStack {
-
-      List {
-        ForEach(store.posts) { post in
-          VStack(alignment: .leading, spacing: 6) {
-            Text(post.title)
-              .font(.headline)
-
-            Text(post.body)
-              .font(.subheadline)
-              .foregroundColor(.secondary)
-          }
-          .padding(.vertical, 8)
+    public var body: some View {
+        NavigationStackStore(
+            store.scope(
+                state: \.path,
+                action: \.path
+            )
+        ) {
+            List(store.posts) { post in
+                Button {
+                    store.send(.postTapped(post))
+                } label: {
+                    Text(post.title)
+                }
+            }
+            .navigationTitle("Home")
+            .onAppear {
+                store.send(.onAppear)
+            }
+        } destination: { store in
+            switch store.case {
+            case let .postDetail(store):
+                PostDetailView(store: store)
+            }
         }
-      }
-      .listStyle(.plain)
-
-      if store.isLoading {
-        ProgressView()
-      }
     }
-    .navigationTitle("Posts")
-    .onAppear {
-      store.send(.onAppear)
-    }
-    .alert(
-      "Error",
-      isPresented: .constant(store.error != nil),
-      actions: {
-        Button("OK") {}
-      },
-      message: {
-        Text(store.error ?? "")
-      }
-    )
-  }
 }

@@ -7,26 +7,33 @@
 
 import ComposableArchitecture
 import Foundation
+import DomainCore
 
 @Reducer
 public struct PostDetailFeature {
 
-  public init() {}
+    public init() {}
 
-  @ObservableState
-  public struct State: Equatable {
-    public let post: Post
+    @ObservableState
+    public struct State: Equatable, Identifiable {
+        public let post: EntityPost
+        public var id: Int { post.id }
 
-    public init(post: Post) {
-      self.post = post
+        public init(post: EntityPost) {
+            self.post = post
+        }
     }
-  }
 
-  public enum Action: Equatable {}
-
-  public var body: some ReducerOf<Self> {
-    Reduce { _, _ in
-      .none
+    public enum Action {
+        case onCloseTapped
     }
-  }
+
+    public var body: some ReducerOf<Self> {
+        Reduce { _, action in
+            switch action {
+            case .onCloseTapped:
+                return .none
+            }
+        }
+    }
 }
