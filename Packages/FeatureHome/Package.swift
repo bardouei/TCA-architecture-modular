@@ -52,8 +52,8 @@ let package = Package(
                 "NetworkCore",
                 "StorageCore",
                 "DomainCore",
-                "TCAAdapters",
-                "PostDetailFeature"
+                "PostDetailFeature",
+                "TCAAdapters"
             ],
             path: "Sources/FeatureHome"
         )
