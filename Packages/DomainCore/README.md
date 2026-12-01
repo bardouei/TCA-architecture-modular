@@ -1,24 +1,34 @@
 # DomainCore
 
-DomainCore contains framework-independent business models and contracts. It follows Clean Architecture: entities and value objects form the center, repository protocols define boundaries, and use cases coordinate business rules.
+DomainCore owns the application's entities, value objects, repository protocols and use cases. Infrastructure adapters convert transport and storage data into these types at their boundaries.
 
-## Components
-
-- `User` and `EntityPost`: Codable, Equatable, Identifiable, and Sendable entities.
-- `Email`: a value object that rejects invalid input during initialization.
-- `UserRepository`: the user data contract.
-- `GetUserUseCase` and `GetUserUseCaseImpl`: business-level user retrieval.
-- `DomainError`: meaningful domain failures.
+| API | Use |
+|---|---|
+| `User`, `EntityPost` | Codable, Equatable, Identifiable and Sendable records |
+| `Email` | Normalized and validated email value |
+| `UserRepository` | Asynchronous contract for looking up a user by ID |
+| `GetUserUseCase` | Business-level lookup contract |
+| `GetUserUseCaseImpl` | Validate input and delegate to an injected repository |
+| `DomainError` | Typed invalid input, invalid email and missing user failures |
 
 ```swift
-struct LiveUserRepository: UserRepository {
+import DomainCore
+
+struct ExampleUserRepository: UserRepository {
     func getUser(id: String) async throws -> User {
-        User(id: id, name: "Sample", email: try Email("sample@example.com"))
+        guard id == "42" else { throw DomainError.userNotFound }
+        return User(id: id, name: "Sample", email: try Email("sample@example.com"))
     }
 }
 
-let useCase = GetUserUseCaseImpl(repository: LiveUserRepository())
+let useCase = GetUserUseCaseImpl(repository: ExampleUserRepository())
 let user = try await useCase.execute(userId: "42")
 ```
 
-Network DTOs and `NSManagedObject` subclasses must not enter this module. Map infrastructure models to domain entities at repository boundaries.
+`Email` trims surrounding whitespace and lowercases its value. Direct construction throws `DomainError.invalidEmail`. Decoding validates the same invariant and preserves the existing JSON shape `{"value":"sample@example.com"}`. Validation checks address shape and domain labels. Mailbox verification belongs to the account flow.
+
+`GetUserUseCaseImpl` rejects empty or whitespace-only identifiers and passes accepted identifiers through verbatim. It propagates repository failures to its caller.
+
+```sh
+swift test --package-path Packages/DomainCore
+```

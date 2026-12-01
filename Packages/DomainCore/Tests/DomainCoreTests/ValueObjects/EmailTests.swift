@@ -31,4 +31,15 @@ final class EmailTests: XCTestCase {
             XCTAssertThrowsError(try Email(value), "Expected \(value) to be invalid")
         }
     }
+
+    func test_decodePreservesShapeAndValidatesValue() throws {
+        let input = Data(#"{"value":"  NAME@Example.com "}"#.utf8)
+        let email = try JSONDecoder().decode(Email.self, from: input)
+        XCTAssertEqual(email.value, "name@example.com")
+        XCTAssertEqual(try JSONEncoder().encode(email), Data(#"{"value":"name@example.com"}"#.utf8))
+
+        let invalid = Data(#"{"value":"name@example..com"}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(Email.self, from: invalid))
+        XCTAssertThrowsError(try Email("two words@example.com"))
+    }
 }

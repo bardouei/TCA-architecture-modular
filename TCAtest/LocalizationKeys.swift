@@ -22,6 +22,9 @@ enum AppLocalizationKeys {
         "Explore",
         "Modules",
         "Products unavailable",
+        "No products",
+        "Try a different search or refresh the catalog.",
+        "Operation failed",
         "Search products",
         "The catalog is temporarily unavailable.",
         "The server response could not be read.",
@@ -106,9 +109,5 @@ enum AppLocalizationKeys {
 
     static func upload(statusCode: Int) -> LocalizedStringResource {
         "File upload → HTTP \(statusCode)"
-    }
-
-    static func operationFailed(error: String) -> LocalizedStringResource {
-        "Operation failed: \(error)"
     }
 }

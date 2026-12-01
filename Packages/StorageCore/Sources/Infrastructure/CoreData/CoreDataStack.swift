@@ -12,7 +12,7 @@ public final class CoreDataStack: @unchecked Sendable {
 
     public let container: NSPersistentContainer
 
-    public init(modelName: String, inMemory: Bool = false) async throws {
+    public init(modelName: String = "CoreDataModel", inMemory: Bool = false) async throws {
         guard let modelURL = Bundle.module.url(forResource: modelName, withExtension: "momd"),
               let model = NSManagedObjectModel(contentsOf: modelURL) else {
             throw StorageError.underlying("CoreData model '\(modelName)' was not found in StorageCore resources")
@@ -20,8 +20,13 @@ public final class CoreDataStack: @unchecked Sendable {
         container = NSPersistentContainer(name: modelName, managedObjectModel: model)
 
         if inMemory {
-            container.persistentStoreDescriptions.first?.url =
-                URL(fileURLWithPath: "/dev/null")
+            let description = NSPersistentStoreDescription()
+            description.type = NSInMemoryStoreType
+            container.persistentStoreDescriptions = [description]
+        }
+
+        guard !container.persistentStoreDescriptions.isEmpty else {
+            throw StorageError.underlying("Core Data could not create a persistent store description")
         }
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in

@@ -4,12 +4,7 @@ import Foundation
 final class DownloadTransferDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let request: DownloadRequest
     private let progressHandler: @Sendable (DownloadProgress) -> Void
-    private struct State {
-        var continuation: CheckedContinuation<DownloadResponse, Error>?
-        var isCompleted = false
-    }
-
-    private let state = LockIsolated(State())
+    private let completion = TransferCompletion<DownloadResponse>()
 
     init(
         request: DownloadRequest,
@@ -20,14 +15,9 @@ final class DownloadTransferDelegate: NSObject, URLSessionDownloadDelegate, @unc
     }
 
     func start(with session: URLSession, request urlRequest: URLRequest) async throws -> DownloadResponse {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                state.withValue { $0.continuation = continuation }
-                session.downloadTask(with: urlRequest).resume()
-            }
-        } onCancel: {
-            session.invalidateAndCancel()
-        }
+        let task = request.resumeData.map(session.downloadTask(withResumeData:))
+            ?? session.downloadTask(with: urlRequest)
+        return try await completion.run(task, in: session)
     }
 
     func urlSession(
@@ -52,27 +42,16 @@ final class DownloadTransferDelegate: NSObject, URLSessionDownloadDelegate, @unc
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
+        guard !completion.isComplete else { return }
         do {
-            try FileManager.default.createDirectory(
-                at: request.destinationURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
+            let response = try DownloadedFile.commit(
+                from: location,
+                response: downloadTask.response,
+                request: request
             )
-            if FileManager.default.fileExists(atPath: request.destinationURL.path) {
-                try FileManager.default.removeItem(at: request.destinationURL)
-            }
-            try FileManager.default.moveItem(at: location, to: request.destinationURL)
-            finish(
-                .success(
-                    DownloadResponse(
-                        request: request,
-                        localURL: request.destinationURL,
-                        response: downloadTask.response,
-                        progress: 1
-                    )
-                )
-            )
+            completion.finish(.success(response))
         } catch {
-            finish(.failure(error))
+            completion.finish(.failure(error))
         }
         session.finishTasksAndInvalidate()
     }
@@ -82,33 +61,16 @@ final class DownloadTransferDelegate: NSObject, URLSessionDownloadDelegate, @unc
         task: URLSessionTask,
         didCompleteWithError error: Error?
     ) {
-        if let error {
-            finish(.failure(error))
-            session.finishTasksAndInvalidate()
-        }
-    }
-
-    private func finish(_ result: Result<DownloadResponse, Error>) {
-        let continuation: CheckedContinuation<DownloadResponse, Error>? = state.withValue {
-            guard !$0.isCompleted else { return nil }
-            $0.isCompleted = true
-            defer { $0.continuation = nil }
-            return $0.continuation
-        }
-        continuation?.resume(with: result)
+        completion.finish(.failure(error ?? NetworkError.invalidResponse))
+        session.finishTasksAndInvalidate()
     }
 }
 
 final class UploadTransferDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let request: UploadRequest
     private let progressHandler: @Sendable (UploadProgress) -> Void
-    private struct State {
-        var responseData = Data()
-        var continuation: CheckedContinuation<(Data, URLResponse), Error>?
-        var isCompleted = false
-    }
-
-    private let state = LockIsolated(State())
+    private let responseData = LockIsolated(Data())
+    private let completion = TransferCompletion<(Data, URLResponse)>()
 
     init(
         request: UploadRequest,
@@ -123,14 +85,8 @@ final class UploadTransferDelegate: NSObject, URLSessionDataDelegate, @unchecked
         urlRequest: URLRequest,
         fileURL: URL
     ) async throws -> (Data, URLResponse) {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                state.withValue { $0.continuation = continuation }
-                session.uploadTask(with: urlRequest, fromFile: fileURL).resume()
-            }
-        } onCancel: {
-            session.invalidateAndCancel()
-        }
+        let task = session.uploadTask(with: urlRequest, fromFile: fileURL)
+        return try await completion.run(task, in: session)
     }
 
     func urlSession(
@@ -155,7 +111,7 @@ final class UploadTransferDelegate: NSObject, URLSessionDataDelegate, @unchecked
         dataTask: URLSessionDataTask,
         didReceive data: Data
     ) {
-        state.withValue { $0.responseData.append(data) }
+        responseData.withValue { $0.append(data) }
     }
 
     func urlSession(
@@ -164,23 +120,98 @@ final class UploadTransferDelegate: NSObject, URLSessionDataDelegate, @unchecked
         didCompleteWithError error: Error?
     ) {
         if let error {
-            finish(.failure(error))
+            completion.finish(.failure(error))
         } else if let response = task.response {
-            let data = state.withValue { $0.responseData }
-            finish(.success((data, response)))
+            completion.finish(.success((responseData.snapshot(), response)))
         } else {
-            finish(.failure(NetworkError.invalidResponse))
+            completion.finish(.failure(NetworkError.invalidResponse))
         }
         session.finishTasksAndInvalidate()
     }
+}
 
-    private func finish(_ result: Result<(Data, URLResponse), Error>) {
-        let continuation: CheckedContinuation<(Data, URLResponse), Error>? = state.withValue {
-            guard !$0.isCompleted else { return nil }
-            $0.isCompleted = true
-            defer { $0.continuation = nil }
-            return $0.continuation
+private final class TransferCompletion<Value: Sendable>: Sendable {
+    private struct State {
+        var continuation: CheckedContinuation<Value, Error>?
+        var result: Result<Value, Error>?
+    }
+
+    private let state = LockIsolated(State())
+
+    var isComplete: Bool {
+        state.withValue { $0.result != nil }
+    }
+
+    func run(_ task: URLSessionTask, in session: URLSession) async throws -> Value {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let result = state.withValue { state in
+                    if state.result == nil {
+                        state.continuation = continuation
+                    }
+                    return state.result
+                }
+                if let result {
+                    continuation.resume(with: result)
+                } else {
+                    task.resume()
+                }
+            }
+        } onCancel: {
+            finish(.failure(CancellationError()))
+            session.invalidateAndCancel()
+        }
+    }
+
+    func finish(_ result: Result<Value, Error>) {
+        let continuation: CheckedContinuation<Value, Error>? = state.withValue { state in
+            guard state.result == nil else { return nil }
+            state.result = result
+            defer { state.continuation = nil }
+            return state.continuation
         }
         continuation?.resume(with: result)
+    }
+}
+
+enum DownloadedFile {
+    static func commit(
+        from source: URL,
+        response: URLResponse?,
+        request: DownloadRequest
+    ) throws -> DownloadResponse {
+        guard let response = response as? HTTPURLResponse else { throw NetworkError.invalidResponse }
+        guard (200...299).contains(response.statusCode) else {
+            let error = NetworkError.from(statusCode: response.statusCode)
+            if case .unknown = error {
+                throw NetworkError.serverError(statusCode: response.statusCode, message: nil, data: nil)
+            }
+            throw error
+        }
+
+        let destination = request.destinationURL
+        guard source.isFileURL, destination.isFileURL else { throw NetworkError.invalidURL }
+        if source != destination {
+            let files = FileManager.default
+            let directory = destination.deletingLastPathComponent()
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            let staging = directory.appending(path: UUID().uuidString)
+            defer { try? files.removeItem(at: staging) }
+            try files.moveItem(at: source, to: staging)
+            var isDirectory: ObjCBool = false
+            if files.fileExists(atPath: destination.path, isDirectory: &isDirectory) {
+                guard !isDirectory.boolValue else { throw NetworkError.invalidRequest }
+                _ = try files.replaceItemAt(destination, withItemAt: staging)
+            } else {
+                try files.moveItem(at: staging, to: destination)
+            }
+        }
+
+        return DownloadResponse(
+            request: request,
+            localURL: destination,
+            response: response,
+            progress: 1
+        )
     }
 }

@@ -172,7 +172,7 @@ final class ModuleShowcaseModel {
 
     func runCoreData() async {
         await runStorageDemo {
-            let stack = try await CoreDataStack(modelName: "Model", inMemory: true)
+            let stack = try await CoreDataStack(inMemory: true)
             let database = CoreDataStore(stack: stack)
             let facade = StorageFacade(
                 preferences: UserDefaultsStore(),
@@ -203,18 +203,20 @@ final class ModuleShowcaseModel {
     private func runNetworkDemo(_ operation: () async throws -> LocalizedStringResource) async {
         networkState = .running
         do {
-            networkState = .success(try await operation())
+            let message = try await operation()
+            networkState = Task.isCancelled ? .idle : .success(message)
         } catch {
-            networkState = .failure("Operation failed: \(String(describing: error))")
+            networkState = Task.isCancelled ? .idle : .failure("Operation failed")
         }
     }
 
     private func runStorageDemo(_ operation: () async throws -> LocalizedStringResource) async {
         storageState = .running
         do {
-            storageState = .success(try await operation())
+            let message = try await operation()
+            storageState = Task.isCancelled ? .idle : .success(message)
         } catch {
-            storageState = .failure("Operation failed: \(String(describing: error))")
+            storageState = Task.isCancelled ? .idle : .failure("Operation failed")
         }
     }
 }

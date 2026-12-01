@@ -41,8 +41,10 @@ public struct DSButton: View {
                 if isLoading {
                     ProgressView()
                         .tint(foregroundColor)
+                        .accessibilityHidden(true)
                 } else if let systemImage {
                     Image(systemName: systemImage)
+                        .accessibilityHidden(true)
                 }
                 Text(title)
             }
@@ -56,6 +58,7 @@ public struct DSButton: View {
         }
         .disabled(isLoading)
         .accessibilityLabel(Text(title))
+        .accessibilityValue(isLoading ? Text("Loading…") : Text(verbatim: ""))
     }
 
     private var backgroundColor: Color {

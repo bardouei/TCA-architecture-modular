@@ -1,39 +1,18 @@
-# Xcode Security Decisions
+# Xcode and runtime settings
 
-Updated: 2026-09-27
+The main and App Clip targets enable Enhanced Security, pointer authentication and the hardware-checked pointer arithmetic slice. The project uses Swift 6 for the app targets. SDK, device and signing configuration determine which protections apply at runtime.
 
-## Application targets
+## Data handling
 
-The `TCAtest` and `MyAppClip` targets enable:
+- BaseCore marks unified log message bodies private. NetworkCore redacts credential headers and URL credentials, and logs payload sizes.
+- The response cache skips credential-bearing requests and private response directives. Use separate cache instances or explicit request origins for independent services.
+- Keychain writes update existing values and handle competing inserts. The accessibility class is After First Unlock, This Device Only.
+- Downloads validate HTTP status before publishing a file. The transfer delegate resolves cancellation and completion through one continuation.
+- Multipart values are checked before encoding. The 20 MiB limit includes headers, delimiters and payloads.
+- Showcase tasks cancel when their view disappears. UI errors use presentation copy in the string catalog.
 
-- Enhanced Security
-- Pointer authentication
-- Hardware-checked pointer arithmetic slice
-- Product validation
+## Validation
 
-`MyAppClip` now uses Swift 6 with complete strict-concurrency checking, matching the main application.
+CI runs the independent SwiftPM suites, builds both app targets, executes the main app tests and runs static analysis. The App Clip parser and reducer live in the hostless AppClipFeature package. Scheduled jobs run Address Sanitizer and Thread Sanitizer.
 
-## Runtime and data protections
-
-- Network logs redact authorization, cookie, and API-key headers.
-- Request and response payload contents are never written to unified logging.
-- Authentication refresh is injected; the previous generated-token placeholder is removed.
-- Keychain writes use update-or-add so a failed replacement cannot destroy the previous value.
-- Download transfer sessions invalidate on success, error, and cancellation.
-- Multipart values reject CR/LF and quote injection and enforce a 20 MiB in-memory limit.
-- Showcase operations are cancelled when superseded or when the view disappears.
-
-## CI policy
-
-- Every Swift package runs its own tests.
-- Main application and App Clip are built with warnings treated as errors.
-- Main and App Clip unit targets run separately from UI tests.
-- Static analysis runs on each push and pull request.
-- Address Sanitizer and Thread Sanitizer run weekly.
-
-## Deferred
-
-- Hardware-memory-tagging entitlements are not added because their device/platform availability
-  must be verified against the signing profile used for release.
-- Certificate pinning is intentionally not enabled for public sample APIs. Production endpoints
-  should evaluate pinning and a rotation strategy separately.
+See [Testing](TESTING.md) and [App Clip configuration](MyAppClip/README.md) for the applicable commands and device checks.

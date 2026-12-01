@@ -19,29 +19,27 @@ public actor KeychainStore: SecureStore {
     // MARK: - SecureStore (Domain API)
 
     public func save(_ data: Data, for key: StorageKey) async throws {
-        try await set(data, for: key)
+        try set(data, for: key)
     }
 
     public func load(for key: StorageKey) async throws -> Data {
-        try await getData(for: key)
+        try getData(for: key)
     }
 
     public func delete(for key: StorageKey) async throws {
-        try await remove(key)
+        try remove(key)
     }
 
     public func exists(_ key: StorageKey) async -> Bool {
         do {
-            _ = try await getData(for: key)
+            _ = try getData(for: key)
             return true
         } catch {
             return false
         }
     }
 
-    // MARK: - Internal Keychain implementation (unchanged)
-
-    private func set(_ data: Data, for key: StorageKey) async throws {
+    private func set(_ data: Data, for key: StorageKey) throws {
         let query = KeychainQuery(service: service, account: key.rawValue).base
         let attributes: [String: Any] = [
             kSecValueData as String: data,
@@ -62,12 +60,17 @@ public actor KeychainStore: SecureStore {
         var addQuery = query
         attributes.forEach { addQuery[$0.key] = $0.value }
         let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
+        if addStatus == errSecDuplicateItem {
+            let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            guard status == errSecSuccess else {
+                throw StorageError.underlying("Keychain update error: \(status)")
+            }
+        } else if addStatus != errSecSuccess {
             throw StorageError.underlying("Keychain add error: \(addStatus)")
         }
     }
 
-    private func getData(for key: StorageKey) async throws -> Data {
+    private func getData(for key: StorageKey) throws -> Data {
         let q = KeychainQuery(service: service, account: key.rawValue)
         var query = q.base
         query[kSecReturnData as String] = true
@@ -88,7 +91,7 @@ public actor KeychainStore: SecureStore {
         return data
     }
 
-    private func remove(_ key: StorageKey) async throws {
+    private func remove(_ key: StorageKey) throws {
         let q = KeychainQuery(service: service, account: key.rawValue)
         let status = SecItemDelete(q.base as CFDictionary)
 

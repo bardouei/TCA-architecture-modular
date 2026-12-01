@@ -30,29 +30,7 @@ public actor DownloadUseCase: DownloadUseCaseProtocol {
         _ requests: [DownloadRequest],
         maxConcurrent: Int = 3
     ) async throws -> [DownloadResponse] {
-        try await withThrowingTaskGroup(of: DownloadResponse.self) { group in
-            var results: [DownloadResponse] = []
-            results.reserveCapacity(requests.count)
-            
-            for request in requests.prefix(maxConcurrent) {
-                group.addTask {
-                    try await self.downloadFile(request)
-                }
-            }
-            
-            var remainingRequests = requests.dropFirst(maxConcurrent)
-            
-            for try await result in group {
-                results.append(result)
-                
-                if let nextRequest = remainingRequests.popFirst() {
-                    group.addTask {
-                        try await self.downloadFile(nextRequest)
-                    }
-                }
-            }
-            
-            return results
-        }
+        try await performBounded(requests, maxConcurrent: maxConcurrent) { try await self.downloadFile($0) }
+            .map(\.value)
     }
 }

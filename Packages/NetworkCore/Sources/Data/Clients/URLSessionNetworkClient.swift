@@ -49,7 +49,15 @@ public actor URLSessionNetworkClient {
         logger: NetworkLoggerProtocol? = nil
     ) {
         self.configuration = configuration
-        self.session = session ?? URLSession.shared
+        if let session {
+            self.session = session
+        } else {
+            let settings = URLSessionConfiguration.default
+            settings.timeoutIntervalForRequest = configuration.timeoutInterval
+            settings.requestCachePolicy = configuration.cachePolicy
+            settings.httpMaximumConnectionsPerHost = max(1, configuration.maximumConnectionsPerHost)
+            self.session = URLSession(configuration: settings)
+        }
         self.interceptors = interceptors
         self.responseHandler = responseHandler
         self.requestBuilder = requestBuilder ?? RequestBuilder(configuration: configuration)
@@ -67,6 +75,7 @@ public actor URLSessionNetworkClient {
             var retryCount = 0
 
             while true {
+                try Task.checkCancellation()
                 var adaptedRequest = request
                 for interceptor in interceptors {
                     adaptedRequest = try await interceptor.adapt(adaptedRequest)
@@ -76,6 +85,7 @@ public actor URLSessionNetworkClient {
                 logger?.logRequestDetails(urlRequest)
 
                 let (data, response) = try await session.data(for: urlRequest)
+                try Task.checkCancellation()
 
                 do {
                     let networkResponse = try await responseHandler.handle(
@@ -117,7 +127,7 @@ public actor URLSessionNetworkClient {
                     }
 
                     guard shouldRetry else { throw error }
-                    let retryAfter = retryResponse.headers["retry-after"].flatMap(TimeInterval.init)
+                    let retryAfter = retryResponse.retryAfter
                     let exponentialDelay = configuration.initialRetryDelay * pow(2, Double(retryCount))
                     let delay = min(retryAfter ?? exponentialDelay, 30)
                     if delay > 0 {
@@ -139,103 +149,78 @@ public actor URLSessionNetworkClient {
         _ requests: [NetworkRequest],
         maxConcurrent: Int = 3
     ) async throws -> [NetworkResponse] {
-        guard maxConcurrent > 0 else { throw NetworkError.invalidRequest }
-        return try await withThrowingTaskGroup(of: (Int, NetworkResponse).self) { group in
-            var results = Array<NetworkResponse?>(repeating: nil, count: requests.count)
-            let initial = min(maxConcurrent, requests.count)
-            for i in 0..<initial {
-                group.addTask { (i, try await self.send(requests[i])) }
-            }
-            var nextIndex = initial
-            for try await (i, res) in group {
-                results[i] = res
-                if nextIndex < requests.count {
-                    let j = nextIndex
-                    group.addTask { (j, try await self.send(requests[j])) }
-                    nextIndex += 1
-                }
-            }
-            return results.compactMap { $0 }
-        }
+        try await performBounded(requests, maxConcurrent: maxConcurrent) { try await self.send($0) }
+            .sorted { $0.index < $1.index }
+            .map(\.value)
     }
     
     // MARK: - Download
     
     public func download(_ request: DownloadRequest) async throws -> DownloadResponse {
-        logger?.logDownloadStarted(request)
-        
-        do {
-            var urlRequest = URLRequest(url: request.url)
-            urlRequest.timeoutInterval = configuration.timeoutInterval
-            request.headers.forEach { urlRequest.addValue($0.value, forHTTPHeaderField: $0.name) }
-            
-            let (sourceURL, response) = try await session.download(for: urlRequest)
-            return try await handleDownloadResult(
-                sourceURL: sourceURL,
-                response: response,
-                request: request
-            )
-            
-        } catch {
-            logger?.logDownloadFailed(request, with: error)
-            throw mapError(error)
-        }
+        try await performDownload(request, progressHandler: nil)
     }
 
     public func download(
         _ request: DownloadRequest,
         progressHandler: @escaping @Sendable (DownloadProgress) -> Void
     ) async throws -> DownloadResponse {
-        var urlRequest = URLRequest(url: request.url)
-        urlRequest.timeoutInterval = configuration.timeoutInterval
-        request.headers.forEach { urlRequest.addValue($0.value, forHTTPHeaderField: $0.name) }
+        try await performDownload(request, progressHandler: progressHandler)
+    }
 
-        let delegate = DownloadTransferDelegate(request: request, progressHandler: progressHandler)
-        let transferSession = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+    private func performDownload(
+        _ request: DownloadRequest,
+        progressHandler: (@Sendable (DownloadProgress) -> Void)?
+    ) async throws -> DownloadResponse {
+        logger?.logDownloadStarted(request)
         do {
-            return try await delegate.start(with: transferSession, request: urlRequest)
+            try Task.checkCancellation()
+            var urlRequest = URLRequest(url: request.url)
+            urlRequest.timeoutInterval = configuration.timeoutInterval
+            request.headers.forEach { urlRequest.addValue($0.value, forHTTPHeaderField: $0.name) }
+
+            let result: DownloadResponse
+            if let session = session as? URLSession, progressHandler != nil || request.resumeData != nil {
+                let delegate = DownloadTransferDelegate(
+                    request: request,
+                    progressHandler: progressHandler ?? { _ in }
+                )
+                let transferSession = URLSession(
+                    configuration: session.configuration,
+                    delegate: delegate,
+                    delegateQueue: nil
+                )
+                result = try await delegate.start(with: transferSession, request: urlRequest)
+            } else {
+                guard request.resumeData == nil else { throw NetworkError.invalidRequest }
+                let (source, response) = try await session.download(for: urlRequest)
+                try Task.checkCancellation()
+                result = try DownloadedFile.commit(from: source, response: response, request: request)
+                if let progressHandler {
+                    let bytes = Int64(try result.localURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+                    progressHandler(DownloadProgress(
+                        request: request,
+                        bytesWritten: bytes,
+                        totalBytesWritten: bytes,
+                        totalBytesExpectedToWrite: bytes
+                    ))
+                }
+            }
+
+            logger?.logDownloadCompleted(request)
+            return result
         } catch {
+            logger?.logDownloadFailed(request, with: error)
             throw mapError(error)
         }
     }
-    
-    private func handleDownloadResult(
-        sourceURL: URL,
-        response: URLResponse,
-        request: DownloadRequest
-    ) async throws -> DownloadResponse {
-        // Ensure destination directory exists
-        try FileManager.default.createDirectory(
-            at: request.destinationURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        
-        // Remove existing file if it exists
-        if FileManager.default.fileExists(atPath: request.destinationURL.path) {
-            try FileManager.default.removeItem(at: request.destinationURL)
-        }
-        
-        // Move file to destination
-        try FileManager.default.moveItem(at: sourceURL, to: request.destinationURL)
-        
-        logger?.logDownloadCompleted(request)
-        
-        return DownloadResponse(
-            request: request,
-            localURL: request.destinationURL,
-            response: response,
-            progress: 1.0
-        )
-    }
-    
+
     // MARK: - Upload
     
     public func upload(_ request: UploadRequest) async throws -> NetworkResponse {
         logger?.logUploadStarted(request)
         
         do {
-            var urlRequest = try await requestBuilder.build(from: request.request)
-            urlRequest.timeoutInterval = configuration.timeoutInterval
+            let urlRequest = try await makeFileUploadRequest(request)
             
             let (data, response) = try await session.upload(for: urlRequest, fromFile: request.fileURL)
             
@@ -261,10 +246,9 @@ public actor URLSessionNetworkClient {
         logger?.logUploadStarted(request)
         
         do {
-            var urlRequest = try await requestBuilder.build(from: request.request)
-            urlRequest.timeoutInterval = configuration.timeoutInterval
+            let urlRequest = try await makeFileUploadRequest(request)
 
-            if !(session is URLSession) {
+            guard let realSession = session as? URLSession else {
                 let fileSize = Int64(
                     try request.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                 )
@@ -285,15 +269,21 @@ public actor URLSessionNetworkClient {
                         totalBytesExpectedToSend: fileSize
                     )
                 )
-                return try await responseHandler.handle(
+                let networkResponse = try await responseHandler.handle(
                     data: data,
                     response: response,
                     request: request.request
                 )
+                logger?.logUploadCompleted(request)
+                return networkResponse
             }
 
             let delegate = UploadTransferDelegate(request: request, progressHandler: progressHandler)
-            let transferSession = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+            let transferSession = URLSession(
+                configuration: realSession.configuration,
+                delegate: delegate,
+                delegateQueue: nil
+            )
             let (data, response) = try await delegate.start(
                 with: transferSession,
                 urlRequest: urlRequest,
@@ -315,32 +305,39 @@ public actor URLSessionNetworkClient {
         }
     }
     
+    private func makeFileUploadRequest(_ request: UploadRequest) async throws -> URLRequest {
+        var urlRequest = try await requestBuilder.build(from: request.request)
+        if urlRequest.value(forHTTPHeaderField: "Content-Type") == nil {
+            urlRequest.setValue(request.mimeType, forHTTPHeaderField: "Content-Type")
+        }
+        return urlRequest
+    }
+
     // MARK: - Multipart Upload
     
     public func uploadMultipart(
         _ request: NetworkRequest,
         multipartData: MultipartFormData
     ) async throws -> NetworkResponse {
-        let urlRequest = try await requestBuilder.buildMultipart(from: request, multipartData: multipartData)
-        
-        let (data, response) = try await session.data(for: urlRequest)
-        
-        return try await responseHandler.handle(
-            data: data,
-            response: response,
-            request: request
-        )
+        do {
+            let urlRequest = try await requestBuilder.buildMultipart(from: request, multipartData: multipartData)
+            let (data, response) = try await session.data(for: urlRequest)
+            return try await responseHandler.handle(data: data, response: response, request: request)
+        } catch {
+            throw mapError(error)
+        }
     }
     
     // MARK: - Error Mapping
     
     private func mapError(_ error: Error) -> NetworkError {
         if let networkError = error as? NetworkError { return networkError }
+        if error is CancellationError { return .cancelled }
         if let urlError = error as? URLError {
             switch urlError.code {
             case .notConnectedToInternet: return .noInternetConnection
             case .networkConnectionLost:  return .connectionLost
-            case .cannotFindHost, .cannotConnectToHost: return .dnsLookupFailed
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return .dnsLookupFailed
             case .timedOut: return .timeout
             case .cancelled: return .cancelled
             case .secureConnectionFailed, .serverCertificateUntrusted,
@@ -361,14 +358,11 @@ public actor URLSessionNetworkClient {
         request: NetworkRequest
     ) -> NetworkResponse? {
         guard let httpResponse = response as? HTTPURLResponse else { return nil }
-        let headers = httpResponse.allHeaderFields.reduce(into: [String: String]()) { result, entry in
-            result[String(describing: entry.key).lowercased()] = String(describing: entry.value)
-        }
         return NetworkResponse(
             request: request,
             statusCode: httpResponse.statusCode,
             data: data,
-            headers: headers
+            headers: httpResponse.normalizedHeaders
         )
     }
 }

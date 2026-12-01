@@ -17,7 +17,9 @@ public struct ProductDetailView: View {
             }
         }
         .navigationTitle("Product")
+        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 
     private var productImages: some View {
@@ -33,7 +35,9 @@ public struct ProductDetailView: View {
             }
         }
         .frame(height: 300)
+        #if os(iOS)
         .tabViewStyle(.page)
+        #endif
     }
 
     private var productInformation: some View {

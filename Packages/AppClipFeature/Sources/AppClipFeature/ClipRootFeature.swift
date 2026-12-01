@@ -123,17 +123,21 @@ public struct ClipRootFeature {
 
 public enum AppClipInvocation {
     public static func postID(from url: URL) -> Int? {
-        if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let value = components.queryItems?
-            .first(where: { $0.name == "postId" || $0.name == "id" })?.value,
-           let postID = Int(value), postID > 0 {
-            return postID
-        }
-
-        guard let value = url.pathComponents.last,
-              let postID = Int(value), postID > 0 else {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return nil
         }
-        return postID
+        let identifiers = (components.queryItems ?? []).filter { $0.name == "postId" || $0.name == "id" }
+        if !identifiers.isEmpty {
+            guard identifiers.count == 1 else { return nil }
+            return positiveID(identifiers[0].value)
+        }
+        return positiveID(url.pathComponents.last)
+    }
+
+    private static func positiveID(_ value: String?) -> Int? {
+        guard let value, !value.isEmpty,
+              value.utf8.allSatisfy({ (48...57).contains($0) }),
+              let id = Int(value), id > 0 else { return nil }
+        return id
     }
 }

@@ -1,46 +1,64 @@
 # StorageCore
 
-StorageCore exposes multiple persistence backends through focused protocols. `StorageFacade` groups those contracts without creating a singleton.
+StorageCore provides persistence contracts, concrete stores and small use cases. `StorageFacade` groups preferences, secure storage and the database at the composition boundary.
 
 | Requirement | API | Typical data |
 |---|---|---|
-| Lightweight preferences | `KeyValueStore` / `UserDefaultsStore` | Theme, flags, last selection |
-| Secrets | `SecureStore` / `KeychainStore` | Tokens and credentials |
-| Rebuildable file cache | `DiskCache` | Encoded responses and images |
-| Durable models | `DatabaseStore` / `CoreDataStore` | Codable records |
+| Preferences | `KeyValueStore` / `UserDefaultsStore` | Theme, flags and last selection |
+| Secrets | `SecureStore` / `KeychainStore` | Credentials and auth tokens |
+| Rebuildable data | `CacheService` / `DiskCache` | Encoded responses and images |
+| Durable records | `DatabaseStore` / `CoreDataStore` | Codable application values |
 
-## Preferences and Keychain
+## Preferences and secure data
 
 ```swift
+import Foundation
+import StorageCore
+
 let preferences = UserDefaultsStore()
-let appearanceKey = StorageKey("appearance")
-try await preferences.set("dark", for: appearanceKey)
-let mode = try await preferences.get(String.self, for: appearanceKey)
-
-let keychain = KeychainStore(service: "com.example.app.auth")
-let tokenKey = StorageKey("access-token")
-try await keychain.save(Data(token.utf8), for: tokenKey)
-let tokenData = try await keychain.load(for: tokenKey)
-try await keychain.delete(for: tokenKey)
+let appearance = StorageKey("appearance.mode")
+try await preferences.set("dark", for: appearance)
+let mode = try await preferences.get(String.self, for: appearance)
 ```
 
-Keychain uses `AfterFirstUnlockThisDeviceOnly`. Keep the service name stable, and never place secrets in UserDefaults, general database records, or logs.
-
-## Disk cache and Core Data
+Preferences store supported primitives directly and encode other Codable types as JSON. Read a key with its declared type. Missing values throw `StorageError.notFound` and incompatible values throw `.decoding`.
 
 ```swift
-let cache = DiskCache()
-try await cache.save("feed", encodedPosts)
-let cached = try await cache.load("feed")
-try await cache.remove("feed")
-
-let stack = try await CoreDataStack(modelName: "Model", inMemory: false)
-let database = CoreDataStore(stack: stack)
-try await database.save(user, id: user.id)
-let restored = try await database.fetch(User.self, id: user.id)
-try await database.delete(User.self, id: user.id)
+func storeToken(_ token: String) async throws {
+    let secureStore = KeychainStore(service: "com.example.app.auth")
+    try await DefaultSaveAuthTokenUseCase(secureStore: secureStore).execute(token: token)
+    _ = try await DefaultLoadAuthTokenUseCase(secureStore: secureStore).execute()
+}
 ```
 
-CoreDataStore serializes Codable values into the generic `CDRecord` entity. Renaming a Swift type changes its storage type identifier, so production migrations should introduce explicit stable identifiers.
+Keep a stable Keychain service name. Items use `AfterFirstUnlockThisDeviceOnly`. Clear tokens with `DefaultClearAuthTokenUseCase`. Keep credentials out of general caches and logs.
 
-Use isolated UserDefaults suites, unique Keychain services, temporary cache directories, and in-memory Core Data stores in tests.
+## Cache and database
+
+```swift
+let directory = FileManager.default.temporaryDirectory.appending(path: "ExampleCache")
+let cache = DiskCache(directory: directory)
+try await cache.save("feed", Data("sample".utf8))
+let bytes = try await cache.load("feed")
+try await cache.remove("feed")
+```
+
+A cache miss returns `nil`. Use a dedicated directory and reuse one store for that directory when operation ordering matters. Writes are atomic, and removing an absent entry succeeds. The existing encoded filename format stays compatible with earlier cached data.
+
+```swift
+struct Draft: Codable, Sendable {
+    let text: String
+}
+
+let stack = try await CoreDataStack()
+let database = CoreDataStore(stack: stack)
+try await database.save(Draft(text: "Draft"), id: "draft-1")
+let draft = try await database.fetch(Draft.self, id: "draft-1")
+try await database.delete(Draft.self, id: "draft-1")
+```
+
+The packaged model is `CoreDataModel`. The default initializer creates the persistent store. Set `inMemory: true` for tests and ephemeral demonstrations. The database upserts records by Swift type name and caller-provided ID. Keep type names distinct and plan a data migration before renaming a persisted type. Reuse one database store for a feature or app so its Core Data context schedules writes consistently.
+
+```sh
+swift test --package-path Packages/StorageCore
+```

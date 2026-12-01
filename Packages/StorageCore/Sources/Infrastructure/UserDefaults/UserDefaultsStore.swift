@@ -5,6 +5,7 @@
 //  Created by baner on 12/12/25.
 //
 
+import CoreFoundation
 import Foundation
 
 public actor UserDefaultsStore: KeyValueStore {
@@ -22,24 +23,17 @@ public actor UserDefaultsStore: KeyValueStore {
         for key: StorageKey
     ) async throws {
 
-        if let v = value as? String {
-            defaults.set(v, forKey: key.rawValue); return
-        }
-        if let v = value as? Int {
-            defaults.set(v, forKey: key.rawValue); return
-        }
-        if let v = value as? Bool {
-            defaults.set(v, forKey: key.rawValue); return
-        }
-        if let v = value as? Double {
-            defaults.set(v, forKey: key.rawValue); return
-        }
-
-        do {
-            let data = try encoder.encode(value)
-            defaults.set(data, forKey: key.rawValue)
-        } catch {
-            throw StorageError.encoding
+        switch value {
+        case let string as String: defaults.set(string, forKey: key.rawValue)
+        case let boolean as Bool: defaults.set(boolean, forKey: key.rawValue)
+        case let integer as Int: defaults.set(integer, forKey: key.rawValue)
+        case let double as Double: defaults.set(double, forKey: key.rawValue)
+        default:
+            do {
+                defaults.set(try encoder.encode(value), forKey: key.rawValue)
+            } catch {
+                throw StorageError.encoding
+            }
         }
     }
 
@@ -51,21 +45,17 @@ public actor UserDefaultsStore: KeyValueStore {
             throw StorageError.notFound
         }
 
-        if T.self == String.self,
-           let v = storedValue as? T {
-            return v
+        if T.self == String.self, let string = storedValue as? T {
+            return string
         }
 
-        if T.self == Int.self, let value = storedValue as? Int, let typed = value as? T {
-            return typed
-        }
-
-        if T.self == Bool.self, let value = storedValue as? Bool, let typed = value as? T {
-            return typed
-        }
-
-        if T.self == Double.self, let value = storedValue as? Double, let typed = value as? T {
-            return typed
+        if T.self == Bool.self || T.self == Int.self || T.self == Double.self,
+           let number = storedValue as? NSNumber {
+            let isBoolean = CFGetTypeID(number) == CFBooleanGetTypeID()
+            guard isBoolean == (T.self == Bool.self), let value = number as? T else {
+                throw StorageError.decoding
+            }
+            return value
         }
 
         guard let data = storedValue as? Data else {

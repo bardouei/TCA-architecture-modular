@@ -1,5 +1,10 @@
 import Foundation
 
+public enum AppSettings {
+    public static let appearanceKey = "appearance.mode"
+    public static let languageKey = "app.language"
+}
+
 public enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
     case system
     case light

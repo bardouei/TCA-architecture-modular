@@ -30,10 +30,10 @@ public actor RequestBuilder: RequestBuilderProtocol {
             throw NetworkError.invalidURL
         }
 
-        guard var components = URLComponents(
-            url: URL(string: request.path, relativeTo: baseURL)?.absoluteURL ?? baseURL,
-            resolvingAgainstBaseURL: false
-        ) else {
+        guard let absoluteURL = URL(string: request.path, relativeTo: baseURL)?.absoluteURL,
+              var components = URLComponents(url: absoluteURL, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = components.host, !host.isEmpty else {
             throw NetworkError.invalidURL
         }
 
@@ -74,73 +74,52 @@ public actor RequestBuilder: RequestBuilderProtocol {
         return urlRequest
     }
     
-    private func buildMultipartBody(
-        _ multipartData: MultipartFormData
-    ) async throws -> Data {
-
-        let maximumInMemoryBodySize = 20 * 1_024 * 1_024
+    private func buildMultipartBody(_ form: MultipartFormData) async throws -> Data {
         var body = Data()
-        body.reserveCapacity(min(maximumInMemoryBodySize, 1_024 * 1_024))
-        let boundary = multipartData.boundary
+        let limit = 20 * 1_024 * 1_024
 
-        for part in multipartData.parts {
-
-            body.appendString("--\(boundary)\r\n")
-
+        for part in form.parts {
+            try Task.checkCancellation()
+            try body.appendMultipart("--\(form.boundary)\r\n", limit: limit)
             switch part {
+            case let .text(value, name):
+                let name = try sanitizedHeaderValue(name)
+                try body.appendMultipart("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n", limit: limit)
+                try body.appendMultipart(value, limit: limit)
 
-            case .text(let text, let name):
-                body.appendString(
-                    "Content-Disposition: form-data; name=\"\(try sanitizedHeaderValue(name))\"\r\n\r\n"
-                )
-                body.appendString("\(text)\r\n")
-
-            case .data(let data, let fileName, let mimeType, let name):
-                let safeName = try sanitizedHeaderValue(name)
-                let safeFileName = try sanitizedHeaderValue(fileName)
-                let safeMIMEType = try sanitizedHeaderValue(mimeType)
-                guard body.count + data.count <= maximumInMemoryBodySize else {
-                    throw NetworkError.payloadTooLarge
-                }
-                body.appendString(
-                    """
-                    Content-Disposition: form-data; name="\(safeName)"; filename="\(safeFileName)"\r\n
-                    Content-Type: \(safeMIMEType)\r\n\r\n
-                    """
-                )
+            case let .data(data, fileName, mimeType, name):
+                let header = try attachmentHeader(name: name, fileName: fileName, mimeType: mimeType)
+                try body.appendMultipart(header, limit: limit)
+                guard data.count <= limit - body.count else { throw NetworkError.payloadTooLarge }
                 body.append(data)
-                body.appendString("\r\n")
 
-            case .file(let fileURL, let fileName, let mimeType, let name):
-                let safeName = try sanitizedHeaderValue(name)
-                let safeFileName = try sanitizedHeaderValue(fileName)
-                let safeMIMEType = try sanitizedHeaderValue(mimeType)
-                let fileSize = try fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard fileSize <= maximumInMemoryBodySize - body.count else {
-                    throw NetworkError.payloadTooLarge
-                }
-                let fileData = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-
-                body.appendString(
-                    """
-                    Content-Disposition: form-data; name="\(safeName)"; filename="\(safeFileName)"\r\n
-                    Content-Type: \(safeMIMEType)\r\n\r\n
-                    """
-                )
-                body.append(fileData)
-                body.appendString("\r\n")
+            case let .file(url, fileName, mimeType, name):
+                guard url.isFileURL else { throw NetworkError.invalidRequestBody }
+                let header = try attachmentHeader(name: name, fileName: fileName, mimeType: mimeType)
+                try body.appendMultipart(header, limit: limit)
+                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size <= limit - body.count else { throw NetworkError.payloadTooLarge }
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                guard data.count <= limit - body.count else { throw NetworkError.payloadTooLarge }
+                body.append(data)
             }
+            try body.appendMultipart("\r\n", limit: limit)
         }
-
-        body.appendString("--\(boundary)--\r\n")
-        guard body.count <= maximumInMemoryBodySize else {
-            throw NetworkError.payloadTooLarge
-        }
+        try body.appendMultipart("--\(form.boundary)--\r\n", limit: limit)
         return body
     }
 
+    private func attachmentHeader(name: String, fileName: String, mimeType: String) throws -> String {
+        let name = try sanitizedHeaderValue(name)
+        let fileName = try sanitizedHeaderValue(fileName)
+        let mimeType = try sanitizedHeaderValue(mimeType)
+        return "Content-Disposition: form-data; name=\"\(name)\"; filename=\"\(fileName)\"\r\n"
+            + "Content-Type: \(mimeType)\r\n\r\n"
+    }
+
     private func sanitizedHeaderValue(_ value: String) throws -> String {
-        guard !value.contains("\r"), !value.contains("\n"), !value.contains("\"") else {
+        guard !value.contains("\""), !value.contains("\\"),
+              !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
             throw NetworkError.invalidRequestBody
         }
         return value
@@ -148,7 +127,9 @@ public actor RequestBuilder: RequestBuilderProtocol {
 }
 
 private extension Data {
-    mutating func appendString(_ string: String) {
-        append(Data(string.utf8))
+    mutating func appendMultipart(_ string: String, limit: Int) throws {
+        let bytes = string.utf8
+        guard bytes.count <= limit - count else { throw NetworkError.payloadTooLarge }
+        append(contentsOf: bytes)
     }
 }

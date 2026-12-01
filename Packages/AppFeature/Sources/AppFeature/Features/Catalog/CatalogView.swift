@@ -17,6 +17,15 @@ public struct CatalogView: View {
                     } actions: {
                         Button("Retry") { store.send(.refresh) }
                     }
+                } else if store.products.isEmpty && !store.isLoading {
+                    ScrollView {
+                        DSEmptyStateView(
+                            title: "No products",
+                            description: "Try a different search or refresh the catalog."
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .refreshable { await store.send(.refresh).finish() }
                 } else {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160))], spacing: DSSpacing.md) {
@@ -37,6 +46,7 @@ public struct CatalogView: View {
                 guard store.products.isEmpty else { return }
                 await store.send(.task).finish()
             }
+            .onDisappear { store.send(.cancelLoading) }
         } destination: { store in
             switch store.case { case let .detail(store): ProductDetailView(store: store) }
         }

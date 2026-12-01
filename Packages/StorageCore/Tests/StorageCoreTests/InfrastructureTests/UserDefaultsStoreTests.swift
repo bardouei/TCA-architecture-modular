@@ -8,6 +8,7 @@ final class UserDefaultsStoreTests: XCTestCase {
 
     func test_missingPrimitiveThrowsNotFound() async {
         let suiteName = "UserDefaultsStoreTests.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
         let defaults = UserDefaults(suiteName: suiteName)!
         let store = UserDefaultsStore(defaults: defaults)
 
@@ -23,6 +24,7 @@ final class UserDefaultsStoreTests: XCTestCase {
 
     func test_typeMismatchDoesNotCrash() async {
         let suiteName = "UserDefaultsStoreTests.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.set("not-an-int", forKey: "value")
         let store = UserDefaultsStore(defaults: defaults)
@@ -34,6 +36,32 @@ final class UserDefaultsStoreTests: XCTestCase {
             XCTAssertEqual(error, .decoding)
         } catch {
             XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    func testBooleanAndNumericValuesRemainDistinct() async throws {
+        let suiteName = "UserDefaultsStoreTests.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let store = UserDefaultsStore(defaults: defaults)
+        let key = StorageKey("primitive")
+
+        try await store.set(1, for: key)
+        let integer = try await store.get(Int.self, for: key)
+        XCTAssertEqual(integer, 1)
+        do {
+            _ = try await store.get(Bool.self, for: key)
+            XCTFail("Expected numeric data to reject a Boolean read")
+        } catch StorageError.decoding {
+        }
+
+        try await store.set(true, for: key)
+        let boolean = try await store.get(Bool.self, for: key)
+        XCTAssertTrue(boolean)
+        do {
+            _ = try await store.get(Int.self, for: key)
+            XCTFail("Expected Boolean data to reject a numeric read")
+        } catch StorageError.decoding {
         }
     }
 }

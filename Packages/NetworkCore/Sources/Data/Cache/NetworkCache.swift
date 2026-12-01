@@ -27,6 +27,16 @@ public actor NetworkCache {
         let timestamp: Date
     }
 
+    private struct RequestIdentity: Encodable {
+        let method: String
+        let baseURL: URL?
+        let path: String
+        let headers: [String: [String]]
+        let query: [String: String]?
+        let bodyHash: String?
+    }
+
+    private static let diskEntryPrefix = "response-v2-"
     private let memoryCache = NSCache<NSString, NSData>()
     private let defaultExpiration: TimeInterval?
     private let diskDirectory: URL
@@ -38,7 +48,8 @@ public actor NetworkCache {
         defaultExpiration: TimeInterval? = 300,
         diskDirectory: URL? = nil
     ) {
-        memoryCache.totalCostLimit = memoryCapacity
+        memoryCache.totalCostLimit = max(1, memoryCapacity)
+        encoder.outputFormatting = .sortedKeys
         self.defaultExpiration = defaultExpiration
         self.diskDirectory = diskDirectory
             ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -52,9 +63,21 @@ public actor NetworkCache {
         for request: NetworkRequest,
         policy: CachePolicy = .memoryOnly
     ) async {
-        guard policy != .noCache else { return }
+        guard policy != .noCache,
+              let key = cacheKey(for: request) else { return }
+        guard response.isSuccess,
+              cacheKey(for: response.request) == key,
+              !response.headers.keys.contains(where: {
+                  NetworkLogSanitizer.sensitiveHeaders.contains($0.lowercased())
+              }),
+              !Self.preventsCaching(response.headers),
+              !response.headers.contains(where: {
+                  $0.key.lowercased() == "vary" && $0.value.trimmingCharacters(in: .whitespaces) == "*"
+              }) else {
+            removeEntry(key)
+            return
+        }
 
-        let key = cacheKey(for: request)
         let storedEntry = StoredEntry(
             data: response.data,
             statusCode: response.statusCode,
@@ -65,66 +88,71 @@ public actor NetworkCache {
         guard let encoded = try? encoder.encode(storedEntry) else { return }
         memoryCache.setObject(encoded as NSData, forKey: key as NSString, cost: encoded.count)
 
-        guard policy == .memoryAndDisk else { return }
         let fileURL = diskURL(for: key)
-        try? await Task.detached {
-            try FileManager.default.createDirectory(
-                at: fileURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
+        guard policy == .memoryAndDisk else {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
+
+        do {
+            try FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
             try encoded.write(
                 to: fileURL,
                 options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
             )
-        }.value
+        } catch {
+            // A failed replacement must not leave an older entry available on disk.
+            try? FileManager.default.removeItem(at: fileURL)
+        }
     }
 
     public func retrieve(for request: NetworkRequest) async -> CacheEntry? {
-        let key = cacheKey(for: request)
+        guard let key = cacheKey(for: request) else { return nil }
 
         if let data = memoryCache.object(forKey: key as NSString) as Data?,
            let entry = decodeValidEntry(data, key: key) {
             return makeCacheEntry(entry, request: request)
         }
 
-        let fileURL = diskURL(for: key)
-        guard let data = try? await Task.detached(operation: {
-            try Data(contentsOf: fileURL)
-        }).value,
-        let entry = decodeValidEntry(data, key: key) else {
-            return nil
-        }
+        guard let data = try? Data(contentsOf: diskURL(for: key)),
+              let entry = decodeValidEntry(data, key: key) else { return nil }
 
         memoryCache.setObject(data as NSData, forKey: key as NSString, cost: data.count)
         return makeCacheEntry(entry, request: request)
     }
 
     public func remove(for request: NetworkRequest) async {
-        let key = cacheKey(for: request)
-        memoryCache.removeObject(forKey: key as NSString)
-        let fileURL = diskURL(for: key)
-        try? await Task.detached {
-            guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
-            try FileManager.default.removeItem(at: fileURL)
-        }.value
+        guard let key = cacheKey(for: request) else { return }
+        removeEntry(key)
     }
 
     public func clear() {
         memoryCache.removeAllObjects()
-        try? FileManager.default.removeItem(at: diskDirectory)
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: diskDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        for file in files where file.lastPathComponent.hasPrefix(Self.diskEntryPrefix) {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private func removeEntry(_ key: String) {
+        memoryCache.removeObject(forKey: key as NSString)
+        try? FileManager.default.removeItem(at: diskURL(for: key))
     }
 
     private func decodeValidEntry(_ data: Data, key: String) -> StoredEntry? {
         guard let entry = try? decoder.decode(StoredEntry.self, from: data) else {
-            memoryCache.removeObject(forKey: key as NSString)
-            try? FileManager.default.removeItem(at: diskURL(for: key))
+            removeEntry(key)
             return nil
         }
 
         if let defaultExpiration,
            Date().timeIntervalSince(entry.timestamp) > defaultExpiration {
-            memoryCache.removeObject(forKey: key as NSString)
-            try? FileManager.default.removeItem(at: diskURL(for: key))
+            removeEntry(key)
             return nil
         }
         return entry
@@ -143,27 +171,37 @@ public actor NetworkCache {
         )
     }
 
-    private func cacheKey(for request: NetworkRequest) -> String {
-        var components = [
-            request.method.rawValue,
-            request.baseURL?.absoluteString ?? "",
-            request.path
-        ]
-        if let parameters = request.queryParameters {
-            components.append(
-                parameters.sorted { $0.key < $1.key }
-                    .map { "\($0.key)=\($0.value)" }
-                    .joined(separator: "&")
-            )
+    private func cacheKey(for request: NetworkRequest) -> String? {
+        let headers = Dictionary(grouping: request.headers, by: { $0.name.lowercased() })
+            .mapValues { $0.map(\.value) }
+        guard NetworkLogSanitizer.sensitiveHeaders.isDisjoint(with: headers.keys),
+              request.baseURL?.user == nil, request.baseURL?.password == nil,
+              !Self.preventsCaching(headers.mapValues { $0.joined(separator: ",") }) else { return nil }
+        let identity = RequestIdentity(
+            method: request.method.rawValue,
+            baseURL: request.baseURL,
+            path: request.path,
+            headers: headers,
+            query: request.queryParameters,
+            bodyHash: request.body.map { SHA256.hash(data: $0).hexString }
+        )
+        guard let encoded = try? encoder.encode(identity) else { return nil }
+        return SHA256.hash(data: encoded).hexString
+    }
+
+    private static func preventsCaching(_ headers: [String: String]) -> Bool {
+        headers.contains { name, value in
+            guard name.lowercased() == "cache-control" else { return false }
+            return value.lowercased().split(separator: ",").contains { directive in
+                let name = directive.split(separator: "=", maxSplits: 1).first?
+                    .trimmingCharacters(in: .whitespaces)
+                return name == "no-store" || name == "no-cache" || name == "private"
+            }
         }
-        if let body = request.body {
-            components.append(SHA256.hash(data: body).hexString)
-        }
-        return SHA256.hash(data: Data(components.joined(separator: "|").utf8)).hexString
     }
 
     private func diskURL(for key: String) -> URL {
-        diskDirectory.appending(path: key, directoryHint: .notDirectory)
+        diskDirectory.appending(path: Self.diskEntryPrefix + key, directoryHint: .notDirectory)
     }
 }
 

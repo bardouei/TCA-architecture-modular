@@ -26,6 +26,7 @@ public struct CatalogFeature {
         case task
         case refresh
         case searchQueryChanged(String)
+        case cancelLoading
         case response(TaskResult<[Product]>)
         case productTapped(Product)
         case path(StackAction<Destination.State, Destination.Action>)
@@ -44,16 +45,30 @@ public struct CatalogFeature {
                 state.failure = nil
                 let query = state.searchQuery
                 let client = self.client
-                return .run { send in
-                    await send(.response(TaskResult { try await client.fetchProducts(query) }))
-                }.cancellable(id: CancelID.request, cancelInFlight: true)
+                return .concatenate(
+                    .cancel(id: CancelID.search),
+                    .run { send in
+                        await send(.response(TaskResult { try await client.fetchProducts(query) }))
+                    }
+                    .cancellable(id: CancelID.request, cancelInFlight: true)
+                )
             case let .searchQueryChanged(query):
+                guard query != state.searchQuery else { return .none }
                 state.searchQuery = query
+                state.isLoading = false
+                state.failure = nil
                 let clock = self.clock
-                return .run { send in
-                    try await clock.sleep(for: .milliseconds(350))
-                    await send(.refresh)
-                }.cancellable(id: CancelID.search, cancelInFlight: true)
+                return .concatenate(
+                    .cancel(id: CancelID.request),
+                    .run { send in
+                        try await clock.sleep(for: .milliseconds(350))
+                        await send(.refresh)
+                    }
+                )
+                .cancellable(id: CancelID.search, cancelInFlight: true)
+            case .cancelLoading:
+                state.isLoading = false
+                return .merge(.cancel(id: CancelID.request), .cancel(id: CancelID.search))
             case let .response(.success(products)):
                 state.products = products
                 state.isLoading = false

@@ -22,7 +22,7 @@ public protocol NetworkUseCaseProtocol: Sendable {
     func executeRaw(_ request: NetworkRequest) async throws -> NetworkResponse
 }
 
-public final class NetworkUseCase {
+public final class NetworkUseCase: NetworkUseCaseProtocol {
 
     private let client: any NetworkClientProtocol
     private let decoder: JSONDecoder
@@ -55,5 +55,8 @@ public final class NetworkUseCase {
         return try responses.map {
             try decoder.decode(T.self, from: $0.data)
         }
+    }
+    public func executeRaw(_ request: NetworkRequest) async throws -> NetworkResponse {
+        try await client.send(request)
     }
 }

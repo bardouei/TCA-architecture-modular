@@ -164,8 +164,8 @@ final class RequestQueueTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
 
-        let active = await queue.activeCount
-        XCTAssertEqual(active, 0)
+        let pending = await queue.pendingCount
+        XCTAssertEqual(pending, 0)
     }
 
     func test_enqueue_respectsPriorityOrderForQueuedItems() async throws {

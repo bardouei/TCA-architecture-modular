@@ -2,7 +2,7 @@ import Foundation
 import os
 
 enum NetworkLogSanitizer {
-    private static let sensitiveHeaders = [
+    static let sensitiveHeaders: Set<String> = [
         "authorization", "cookie", "set-cookie", "x-api-key", "proxy-authorization"
     ]
 
@@ -13,14 +13,18 @@ enum NetworkLogSanitizer {
     }
 
     static func headers(_ headers: [HTTPHeader]) -> [String: String] {
-        self.headers(Dictionary(uniqueKeysWithValues: headers.map { ($0.name, $0.value) }))
+        let grouped = Dictionary(grouping: headers, by: { $0.name.lowercased() })
+        return self.headers(grouped.mapValues { $0.map(\.value).joined(separator: ", ") })
     }
 
     static func url(_ url: URL?) -> String {
         guard let url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return "N/A"
         }
-        if components.queryItems?.isEmpty == false {
+        components.user = nil
+        components.password = nil
+        components.fragment = nil
+        if components.query != nil {
             components.query = "<redacted>"
         }
         return components.string ?? "\(url.scheme ?? "https")://\(url.host ?? "<unknown>")"

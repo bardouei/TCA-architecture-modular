@@ -7,8 +7,8 @@
 
 import Foundation
 
-private extension HTTPURLResponse {
-    var headersStringDict: [String: String] {
+extension HTTPURLResponse {
+    var normalizedHeaders: [String: String] {
         var result: [String: String] = [:]
         for (key, value) in allHeaderFields {
             let k = String(describing: key).lowercased()
@@ -18,7 +18,7 @@ private extension HTTPURLResponse {
     }
 }
 
-public actor DefaultResponseHandler: @preconcurrency ResponseHandlerProtocol {
+public actor DefaultResponseHandler: ResponseHandlerProtocol {
     public init() {}
     
     public func handle(
@@ -34,47 +34,46 @@ public actor DefaultResponseHandler: @preconcurrency ResponseHandlerProtocol {
             request: request,
             statusCode: httpResponse.statusCode,
             data: data,
-            headers: httpResponse.headersStringDict
+            headers: httpResponse.normalizedHeaders
         )
         
         try validate(networkResponse)
         return networkResponse
     }
     
-    public func validate(_ response: NetworkResponse) throws {
-        switch response.statusCode {
-        case 200...299:
-            return // Success
-            
-        case 401:
-            throw NetworkError.unauthorized
-            
-        case 403:
-            throw NetworkError.forbidden
-            
-        case 404:
-            throw NetworkError.notFound
-            
-        case 429:
-            let retryAfter = response.headers["retry-after"].flatMap(TimeInterval.init)
-            throw NetworkError.rateLimited(retryAfter: retryAfter)
-            
-        case 500...599:
-            let message = String(data: response.data, encoding: .utf8)
+    public nonisolated func validate(_ response: NetworkResponse) throws {
+        guard !response.isSuccess else { return }
+        if response.statusCode == 429 {
+            throw NetworkError.rateLimited(retryAfter: response.retryAfter)
+        }
+
+        let error = NetworkError.from(statusCode: response.statusCode)
+        switch error {
+        case .unknown, .serverError:
             throw NetworkError.serverError(
                 statusCode: response.statusCode,
-                message: message,
+                message: String(data: response.data, encoding: .utf8),
                 data: response.data
             )
-            
         default:
-            let message = String(data: response.data, encoding: .utf8)
-            throw NetworkError.serverError(
-                statusCode: response.statusCode,
-                message: message,
-                data: response.data
-            )
+            throw error
         }
     }
 }
 
+extension NetworkResponse {
+    var retryAfter: TimeInterval? {
+        guard let value = headers.first(where: { $0.key.lowercased() == "retry-after" })?.value
+            .trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+
+        if let seconds = TimeInterval(value), seconds.isFinite, seconds >= 0 {
+            return seconds
+        }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: value).map { max(0, $0.timeIntervalSinceNow) }
+    }
+}

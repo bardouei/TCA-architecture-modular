@@ -1,23 +1,12 @@
-# App Clip
+# MyAppClip
 
-The App Clip is a lightweight flow for loading and displaying one post from an invocation URL. Its TCA feature is independent from AppFeature to keep the binary and dependency graph focused.
-
-## Input and actions
-
-- `.task`: loads the initial post.
-- `.invocationURLReceived(URL)`: parses a post identifier from the query or path and starts a new request.
-- `.retryTapped`: retries the current request.
-- `.cancelLoading`: cancels the active effect.
-
-Supported URL shapes:
+MyAppClip is the iOS host for [AppClipFeature](../Packages/AppClipFeature/README.md). It starts with post 2 and forwards both `onOpenURL` and browsing user activities to the reducer.
 
 ```text
 https://example.com/clip?postId=12
 https://example.com/posts/12
 ```
 
-The view forwards both `onOpenURL` and browsing `NSUserActivity` URLs to the reducer. Invalid or non-positive identifiers are rejected without force-unwrapping.
+Select `MyAppClip` in Xcode and build for an iOS 26.2 or newer target. For a signed device experience, configure the parent app and clip identifiers in your team, associate the invocation domain with the correct identifiers, and register an App Clip experience. The checked-in entitlement links the clip to its parent bundle identifier. Use your own domain and provisioning configuration for invocation validation.
 
-The store has stable identity in `AppClipApp`. Network loading is skipped when the process is an XCTest host, so unit tests never wait for live internet access.
-
-Tests cover query/path parsing, successful loading, failure classification, retry, and cancellation using an injected post client.
+Use the [AppClipFeature tests](../Packages/AppClipFeature/README.md) for parser and reducer changes. Validate the system invocation URL, signing and experience presentation on a configured device.

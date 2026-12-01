@@ -19,37 +19,40 @@ public protocol NetworkClientProtocol: Actor, Sendable {
     ) async throws -> [NetworkResponse]
 }
 
-// Default implementations
 public extension NetworkClientProtocol {
     func sendMultiple(
         _ requests: [NetworkRequest],
         maxConcurrent: Int = 3
     ) async throws -> [NetworkResponse] {
-        try await withThrowingTaskGroup(of: NetworkResponse.self) { group in
-            var results: [NetworkResponse] = []
-            results.reserveCapacity(requests.count)
-            
-            // Start initial batch
-            for request in requests.prefix(maxConcurrent) {
-                group.addTask {
-                    try await self.send(request)
-                }
-            }
-            
-            var remainingRequests = requests.dropFirst(maxConcurrent)
-            
-            // Process results and add new tasks
-            for try await result in group {
-                results.append(result)
-                
-                if let nextRequest = remainingRequests.popFirst() {
-                    group.addTask {
-                        try await self.send(nextRequest)
-                    }
-                }
-            }
-            
-            return results
+        try await performBounded(requests, maxConcurrent: maxConcurrent) { try await self.send($0) }
+            .map(\.value)
+    }
+}
+
+/// Runs a bounded group and records the input index for callers that preserve input order.
+func performBounded<Input: Sendable, Output: Sendable>(
+    _ inputs: [Input],
+    maxConcurrent: Int,
+    operation: @escaping @Sendable (Input) async throws -> Output
+) async throws -> [(index: Int, value: Output)] {
+    guard maxConcurrent > 0 else { throw NetworkError.invalidRequest }
+    return try await withThrowingTaskGroup(of: (Int, Output).self) { group in
+        let initialCount = min(maxConcurrent, inputs.count)
+        for index in 0..<initialCount {
+            group.addTask { (index, try await operation(inputs[index])) }
         }
+
+        var results: [(Int, Output)] = []
+        results.reserveCapacity(inputs.count)
+        var next = initialCount
+        for try await result in group {
+            results.append(result)
+            if next < inputs.count {
+                let index = next
+                group.addTask { (index, try await operation(inputs[index])) }
+                next += 1
+            }
+        }
+        return results
     }
 }

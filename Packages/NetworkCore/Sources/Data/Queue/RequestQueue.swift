@@ -33,14 +33,23 @@ public actor RequestQueue {
         }
     }
     
-    private var queue: [QueuedRequest] = []
-    private var maxConcurrentRequests: Int
-    private var activeRequests: Set<UUID> = []
-    private var continuations: [UUID: CheckedContinuation<NetworkResponse, Error>] = [:]
-    private var activeTasks: [UUID: Task<NetworkResponse, Error>] = [:]
-    
+    private struct Submission {
+        let token: UUID
+        let request: QueuedRequest
+        let continuation: CheckedContinuation<NetworkResponse, Error>
+    }
+
+    private struct ActiveRequest {
+        let token: UUID
+        let task: Task<Void, Never>
+        var continuation: CheckedContinuation<NetworkResponse, Error>?
+    }
+
     private let networkClient: URLSessionNetworkClient
-    
+    private let maxConcurrentRequests: Int
+    private var pending: [Submission] = []
+    private var active: [UUID: ActiveRequest] = [:]
+
     public init(
         networkClient: URLSessionNetworkClient,
         maxConcurrentRequests: Int = 3
@@ -48,36 +57,38 @@ public actor RequestQueue {
         self.networkClient = networkClient
         self.maxConcurrentRequests = max(1, maxConcurrentRequests)
     }
-    
+
     public func enqueue(_ request: NetworkRequest, priority: Priority = .medium) async throws -> NetworkResponse {
-        let queuedRequest = QueuedRequest(request: request, priority: priority)
-        queue.append(queuedRequest)
-        queue.sort {
-            if $0.priority != $1.priority { return $0.priority > $1.priority }
-            return $0.createdAt < $1.createdAt
-        }
-        
+        let token = UUID()
+        let id = request.id
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                continuations[queuedRequest.id] = continuation
+                guard !Task.isCancelled else {
+                    continuation.resume(throwing: NetworkError.cancelled)
+                    return
+                }
+                guard active[id] == nil, !pending.contains(where: { $0.request.id == id }) else {
+                    continuation.resume(throwing: NetworkError.invalidRequest)
+                    return
+                }
+                let queued = QueuedRequest(request: request, priority: priority)
+                let index = pending.firstIndex { $0.request.priority < priority } ?? pending.endIndex
+                pending.insert(Submission(token: token, request: queued, continuation: continuation), at: index)
                 processNextIfNeeded()
             }
         } onCancel: {
-            Task { await self.cancelRequest(id: queuedRequest.id) }
+            Task { await self.cancelRequest(id: id, matching: token) }
         }
     }
-    
+
     public func enqueueMultiple(
         _ requests: [NetworkRequest],
         priority: Priority = .medium
     ) async throws -> [NetworkResponse] {
         try await withThrowingTaskGroup(of: NetworkResponse.self) { group in
             for request in requests {
-                group.addTask {
-                    try await self.enqueue(request, priority: priority)
-                }
+                group.addTask { try await self.enqueue(request, priority: priority) }
             }
-            
             var results: [NetworkResponse] = []
             for try await result in group {
                 results.append(result)
@@ -85,83 +96,60 @@ public actor RequestQueue {
             return results
         }
     }
-    
+
     public func cancelRequest(id: UUID) {
-        if let index = queue.firstIndex(where: { $0.id == id }) {
-            queue.remove(at: index)
-            if let continuation = continuations.removeValue(forKey: id) {
-                continuation.resume(throwing: NetworkError.cancelled)
-            }
-        }
-        if let task = activeTasks.removeValue(forKey: id) {
-            task.cancel()
-        }
-        activeRequests.remove(id)
-        if let continuation = continuations.removeValue(forKey: id) {
-            continuation.resume(throwing: NetworkError.cancelled)
-        }
-        processNextIfNeeded()
+        cancelRequest(id: id, matching: nil)
     }
-    
+
     public func cancelAll() {
-        for (_, continuation) in continuations {
-            continuation.resume(throwing: NetworkError.cancelled)
+        for submission in pending {
+            submission.continuation.resume(throwing: NetworkError.cancelled)
         }
-        queue.removeAll()
-        continuations.removeAll()
-        activeRequests.removeAll()
-        activeTasks.values.forEach { $0.cancel() }
-        activeTasks.removeAll()
+        pending.removeAll()
+        for id in Array(active.keys) {
+            cancelActiveRequest(id: id, matching: nil)
+        }
     }
-    
+
+    public var pendingCount: Int { pending.count }
+    public var activeCount: Int { active.count }
+    public var totalCount: Int { pending.count + active.count }
+
+    private func cancelRequest(id: UUID, matching token: UUID?) {
+        if let index = pending.firstIndex(where: {
+            $0.request.id == id && (token == nil || $0.token == token)
+        }) {
+            pending.remove(at: index).continuation.resume(throwing: NetworkError.cancelled)
+        } else {
+            cancelActiveRequest(id: id, matching: token)
+        }
+    }
+
+    private func cancelActiveRequest(id: UUID, matching token: UUID?) {
+        guard var request = active[id], token == nil || request.token == token else { return }
+        let continuation = request.continuation
+        request.continuation = nil
+        active[id] = request
+        request.task.cancel()
+        continuation?.resume(throwing: NetworkError.cancelled)
+    }
+
     private func processNextIfNeeded() {
-        while activeRequests.count < maxConcurrentRequests, !queue.isEmpty {
-            let nextRequest = queue.removeFirst()
-            activeRequests.insert(nextRequest.id)
-
-            let task = Task { () -> NetworkResponse in
+        while active.count < maxConcurrentRequests, !pending.isEmpty {
+            let next = pending.removeFirst()
+            let id = next.request.id
+            let task = Task {
+                let result: Result<NetworkResponse, Error>
                 do {
-                    let response = try await networkClient.send(nextRequest.request)
-                    requestCompleted(nextRequest.id, with: .success(response))
-                    return response
+                    result = .success(try await networkClient.send(next.request.request))
                 } catch {
-                    requestCompleted(nextRequest.id, with: .failure(error))
-                    throw error
+                    result = .failure(error)
                 }
+                let completed = active.removeValue(forKey: id)
+                completed?.continuation?.resume(with: result)
+                processNextIfNeeded()
             }
-
-            activeTasks[nextRequest.id] = task
+            active[id] = ActiveRequest(token: next.token, task: task, continuation: next.continuation)
         }
-    }
-    
-    private func requestCompleted(
-        _ requestId: UUID,
-        with result: Result<NetworkResponse, Error>
-    ) {
-        activeRequests.remove(requestId)
-        activeTasks[requestId] = nil
-
-        if let continuation = continuations.removeValue(forKey: requestId) {
-            switch result {
-            case .success(let response):
-                continuation.resume(returning: response)
-            case .failure(let error):
-                continuation.resume(throwing: error)
-            }
-        }
-
-        processNextIfNeeded()
-    }
-    
-    public var pendingCount: Int {
-        queue.count
-    }
-    
-    public var activeCount: Int {
-        activeRequests.count
-    }
-    
-    public var totalCount: Int {
-        queue.count + activeRequests.count
     }
 }

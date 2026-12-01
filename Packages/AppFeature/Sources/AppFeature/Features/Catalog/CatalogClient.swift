@@ -5,6 +5,10 @@ import NetworkCore
 
 public struct CatalogClient: Sendable {
     public var fetchProducts: @Sendable (String?) async throws -> [Product]
+
+    public init(fetchProducts: @escaping @Sendable (String?) async throws -> [Product]) {
+        self.fetchProducts = fetchProducts
+    }
 }
 
 private enum CatalogClientKey: DependencyKey {

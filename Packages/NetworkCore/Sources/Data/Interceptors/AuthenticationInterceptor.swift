@@ -18,7 +18,9 @@ public actor AuthenticationInterceptor: RequestInterceptorProtocol {
     public func adapt(_ request: NetworkRequest) async throws -> NetworkRequest {
         let token = try await getValidToken()
         
-        var headers = request.headers
+        var headers = request.headers.filter {
+            $0.name.caseInsensitiveCompare("Authorization") != .orderedSame
+        }
         headers.append(.authorization(bearer: token))
         
         return NetworkRequest(
@@ -40,6 +42,12 @@ public actor AuthenticationInterceptor: RequestInterceptorProtocol {
 
     public func shouldRetry(response: NetworkResponse, request: NetworkRequest) async throws -> Bool {
         guard response.statusCode == 401 else { return false }
+        if let token = await tokenProvider.currentToken,
+           let previous = request.headers.first(where: { $0.name.lowercased() == "authorization" }),
+           previous.value != HTTPHeader.authorization(bearer: token).value,
+           !(await tokenProvider.isTokenExpired(token)) {
+            return true
+        }
         _ = try await refreshToken()
         return true
     }

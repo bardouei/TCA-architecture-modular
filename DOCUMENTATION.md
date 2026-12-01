@@ -1,49 +1,35 @@
-# Architecture and Module Guide
+# Architecture and module guide
 
-This project uses modular architecture, SwiftUI, Swift Concurrency, and The Composable Architecture (TCA). Dependencies flow from application features toward lower-level contracts. Core modules never import feature modules.
+The two applications own SwiftUI entry points, assets, target settings and signing. Swift packages own features, contracts and implementations. Feature reducers receive clients through TCA dependencies. The packages use async/await for I/O and pass `Sendable` values across isolation boundaries.
 
-```text
-TCAtest / MyAppClip
-        |
-    AppFeature ---------------------- App Clip Feature
-     /      \
-Launch    Home -> PostDetail
-              \
-        Catalog -> ProductDetailFeature
-              |
-      AppDependencies
-          /      \
- NetworkCore   StorageCore
-          \      /
-          DomainCore
-              |
-           BaseCore
+## Module index
 
-DesignSystem is consumed by presentation layers.
-```
+| Module | Responsibility | Internal dependencies |
+|---|---|---|
+| [BaseCore](Packages/BaseCore/README.md) | Logging, synchronization and shared utility types | — |
+| [DomainCore](Packages/DomainCore/README.md) | Entities, value objects, repository contracts and domain rules | — |
+| [NetworkCore](Packages/NetworkCore/README.md) | HTTP, transfers, bounded concurrency and response caching | BaseCore |
+| [StorageCore](Packages/StorageCore/README.md) | Preferences, Keychain, file cache and Core Data | — |
+| [DesignSystem](Packages/DesignSystem/README.md) | SwiftUI tokens, components and layout | — |
+| [AppDependencies](Packages/AppDependencies/README.md) | Wiring for network and cache clients in TCA | NetworkCore, StorageCore |
+| [AppFeature](Packages/AppFeature/README.md) | Splash, Home, Catalog, settings and Modules showcase | AppDependencies, DesignSystem, DomainCore, NetworkCore, StorageCore |
+| [AppClipFeature](Packages/AppClipFeature/README.md) | Invocation parsing and single-post reducer | AppDependencies, DomainCore, NetworkCore |
 
-## Module documentation
+`TCAtest` builds and embeds `MyAppClip`. Each application depends on its own feature package. AppDependencies and the feature packages depend on The Composable Architecture or its dependency libraries.
 
-- [BaseCore](Packages/BaseCore/README.md)
-- [DomainCore](Packages/DomainCore/README.md)
-- [NetworkCore](Packages/NetworkCore/README.md)
-- [StorageCore](Packages/StorageCore/README.md)
-- [DesignSystem](Packages/DesignSystem/README.md)
-- [AppDependencies](Packages/AppDependencies/README.md)
-- [AppFeature](Packages/AppFeature/README.md)
-- [App Clip](MyAppClip/README.md)
-- [Testing strategy](TESTING.md)
+## Request flow
 
-## Shared development rules
+1. A view sends an action to its scoped store.
+2. The reducer captures the input and starts a cancellable effect.
+3. Its injected client builds a request, delegates to NetworkCore and maps the response to feature or domain models.
+4. The reducer converts success or failure into state. Views render stable presentation errors and accessibility labels.
 
-1. I/O APIs use async/await, and values crossing concurrency boundaries conform to `Sendable`.
-2. Features receive clients through dependency injection instead of constructing live singletons.
-3. UI state stores stable, domain-friendly failures rather than raw localized error strings.
-4. Navigation state belongs to the owning feature and remains testable.
-5. Secrets are stored only in Keychain and are never logged.
-6. Views use design tokens instead of scattered colors, spacing, and fonts.
-7. New asynchronous behavior should cover success, failure, and cancellation in tests.
+## Add a feature
 
-## Adding a feature
+1. Decide which values express domain rules and place them in DomainCore. Keep endpoint DTOs and UI state with their owning client or feature.
+2. Use NetworkCore or StorageCore for I/O and expose a narrow feature client. Add a shared adapter to AppDependencies when multiple features use the same contract.
+3. Implement state, actions and navigation in the owning reducer. Compose app screens in `AppFeature.MainFeature`.
+4. Add success, error and cancellation coverage with `TestStore`. Inject a clock for timing behavior.
+5. Use DesignSystem tokens and components in the view. Register main-app strings in `TCAtest/LocalizationKeys.swift` and `TCAtest/Localizable.xcstrings`. App Clip strings live in its own catalog.
 
-Define framework-independent models and contracts in DomainCore. Put network or persistence implementations in NetworkCore or StorageCore. Adapt shared clients to TCA in AppDependencies, implement the reducer and view in a feature package, and compose the feature in AppFeature. AppFeature coordinates flows; it does not contain networking or persistence business logic.
+See [Testing](TESTING.md) for executable checks and [App Clip](MyAppClip/README.md) for host and signing requirements.

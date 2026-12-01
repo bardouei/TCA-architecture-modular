@@ -43,7 +43,9 @@ let package = Package(
             name: "AppDependenciesTests",
             dependencies: [
                 "AppDependencies",
-                .product(name: "XCTestDynamicOverlay", package: "xctest-dynamic-overlay")
+                "NetworkCore",
+                .product(name: "Dependencies", package: "swift-dependencies"),
+                .product(name: "XCTestDynamicOverlay", package: "xctest-dynamic-overlay"),
             ],
             path: "Tests/AppDependenciesTests"
         ),

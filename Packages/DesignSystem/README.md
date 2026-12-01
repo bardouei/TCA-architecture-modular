@@ -1,32 +1,48 @@
 # DesignSystem
 
-DesignSystem defines the application's shared visual language. It contains foundation tokens, reusable layouts, and SwiftUI components, with no feature or business-logic dependency.
+DesignSystem provides SwiftUI tokens, semantic colors and shared components for iOS and macOS.
 
-## Tokens
+| Token | Use |
+|---|---|
+| `DSColor` | Adaptive surface, text and separator colors plus semantic accents |
+| `DSTypography` | Dynamic Type text styles |
+| `DSSpacing` | Shared layout spacing |
+| `DSRadius` | Corner radii |
 
-- `DSColor`: primary, secondary, semantic status colors, background, surface, text, and separator colors.
-- `DSTypography`: semantic text styles that support Dynamic Type.
-- `DSSpacing`: shared spacing scale.
-- `DSRadius`: shared corner-radius scale.
-
-## Components
-
-- `DSButton`: primary, secondary, destructive, icon, disabled, and loading presentation.
-- `DSCard`: standard surface, padding, radius, and shadow.
-- `DSBadge`: info, success, warning, and error status.
-- `DSSectionHeader`: icon, title, and optional subtitle.
-- `DSLoadingView` and `DSEmptyStateView`: shared state presentation.
-- `DSContainer`: standard screen padding and background.
+| Component | Use |
+|---|---|
+| `DSContainer`, `DSCard` | Screen padding and grouped content surfaces |
+| `DSSectionHeader` | Section title with optional subtitle and symbol |
+| `DSButton` | Accessible primary, secondary and destructive actions |
+| `DSBadge` | Semantic status and labels |
+| `DSLoadingView`, `DSEmptyStateView` | Loading and empty content |
 
 ```swift
-DSContainer {
-    VStack(spacing: DSSpacing.md) {
-        DSSectionHeader("Account", systemImage: "person")
-        DSCard { Text("Content").font(DSTypography.body) }
-        DSBadge("Ready", kind: .success)
-        DSButton("Continue", systemImage: "arrow.right") { }
+import DesignSystem
+import SwiftUI
+
+struct AccountCard: View {
+    let accountName: String
+    let isSaving: Bool
+    let onSave: () -> Void
+
+    var body: some View {
+        DSContainer {
+            VStack(spacing: DSSpacing.md) {
+                DSSectionHeader("Account", systemImage: "person")
+                DSCard {
+                    Text(accountName).font(DSTypography.body)
+                }
+                DSBadge(verbatim: accountName)
+                DSButton("Save", systemImage: "checkmark", isLoading: isSaving, action: onSave)
+            }
+        }
     }
 }
 ```
 
-Semantic platform colors automatically adapt to light and dark appearance. Use text styles for Dynamic Type, real `Button` controls for interactions, and accessible labels for icon-only controls.
+Pass localized resources for authored copy and `DSBadge(verbatim:)` for display values from the server or user. A loading button disables repeated activation and exposes a loading value to accessibility. Check new screens at larger Dynamic Type sizes and in both color schemes. Use the Modules showcase to exercise component variants in the app.
+
+```sh
+swift test --package-path Packages/DesignSystem
+```

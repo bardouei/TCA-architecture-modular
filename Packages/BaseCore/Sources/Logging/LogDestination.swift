@@ -42,21 +42,21 @@ public struct OSLogDestination: LogDestination {
     }
 
     public func write(_ record: LogRecord) {
-        let message = "[\(record.file):\(record.line)] \(record.function) → \(record.message)"
+        let location = "[\(record.file):\(record.line)] \(record.function)"
 
         switch record.level {
         case .trace, .debug:
-            logger.debug("\(message, privacy: .public)")
+            logger.debug("\(location, privacy: .public) → \(record.message, privacy: .private)")
         case .info:
-            logger.info("\(message, privacy: .public)")
+            logger.info("\(location, privacy: .public) → \(record.message, privacy: .private)")
         case .notice:
-            logger.notice("\(message, privacy: .public)")
+            logger.notice("\(location, privacy: .public) → \(record.message, privacy: .private)")
         case .warning:
-            logger.warning("\(message, privacy: .public)")
+            logger.warning("\(location, privacy: .public) → \(record.message, privacy: .private)")
         case .error:
-            logger.error("\(message, privacy: .public)")
+            logger.error("\(location, privacy: .public) → \(record.message, privacy: .private)")
         case .critical:
-            logger.critical("\(message, privacy: .public)")
+            logger.critical("\(location, privacy: .public) → \(record.message, privacy: .private)")
         }
     }
 }

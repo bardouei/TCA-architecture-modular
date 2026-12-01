@@ -25,6 +25,7 @@ public struct DSEmptyStateView: View {
             Image(systemName: "tray")
                 .font(.largeTitle)
                 .foregroundStyle(DSColor.secondary)
+                .accessibilityHidden(true)
             
             Text(title)
                 .font(DSTypography.headline)

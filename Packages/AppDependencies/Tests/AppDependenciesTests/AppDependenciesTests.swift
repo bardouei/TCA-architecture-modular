@@ -1,3 +1,5 @@
+import Dependencies
+import NetworkCore
 import XCTest
 @testable import AppDependencies
 
@@ -16,5 +18,20 @@ final class AppDependenciesTests: XCTestCase {
         try await client.remove("post/1")
         let removed = try await client.load("post/1")
         XCTAssertNil(removed)
+    }
+
+    func testNetworkDependencyInTestContextFailsLocally() async throws {
+        let client = withDependencies {
+            $0.context = .test
+        } operation: {
+            @Dependency(\.networkClient) var client
+            return client
+        }
+
+        do {
+            _ = try await client.send(NetworkRequest(path: "/posts"))
+            XCTFail("Expected an unconfigured test client")
+        } catch NetworkError.invalidRequest {
+        }
     }
 }

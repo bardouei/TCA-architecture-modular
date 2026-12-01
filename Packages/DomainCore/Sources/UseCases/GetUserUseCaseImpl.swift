@@ -14,7 +14,7 @@ public final class GetUserUseCaseImpl: GetUserUseCase, Sendable {
     }
 
     public func execute(userId: String) async throws -> User {
-        guard !userId.isEmpty else {
+        guard !userId.allSatisfy(\.isWhitespace) else {
             throw DomainError.invalidInput
         }
 

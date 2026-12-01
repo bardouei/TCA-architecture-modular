@@ -5,6 +5,7 @@
 //  Created by baner on 2/1/26.
 //
 
+import AppClipFeature
 import SwiftUI
 import ComposableArchitecture
 import DomainCore
@@ -20,9 +21,6 @@ struct AppClipView: View {
             onRetry: { store.send(.retryTapped) }
         )
         .task {
-            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
-                return
-            }
             await store.send(.task).finish()
         }
         .onOpenURL { url in

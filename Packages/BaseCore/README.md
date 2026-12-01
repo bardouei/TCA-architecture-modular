@@ -2,7 +2,7 @@
 
 BaseCore is the lowest-level internal package. It contains small, stable, framework-independent primitives that can be reused by every other package.
 
-It must not depend on DomainCore, NetworkCore, StorageCore, DesignSystem, AppDependencies, AppFeature, or TCA.
+It uses Foundation and the system logging framework. Keep domain rules and infrastructure in their owning modules.
 
 ## Directory structure
 
@@ -27,7 +27,7 @@ Sources/
 
 ## Logging
 
-`Logger` uses a destination abstraction and writes to Apple's unified logging system by default. A custom destination can be injected in tests or specialized applications.
+`Logger` uses a destination abstraction and writes to Apple's unified logging system by default. The default destination marks message bodies private and records source locations. Inject a custom destination for tests or specialized application logging.
 
 ```swift
 import BaseCore
@@ -63,7 +63,7 @@ state.withValue {
 }
 ```
 
-Prefer an actor for asynchronous workflows. `LockIsolated` is intended for synchronous callback APIs where awaiting is not possible.
+Use an actor for asynchronous workflows. Keep lock closures short and synchronous. Keep mutable references within the protected state and use `snapshot()` for Sendable values.
 
 ## Environments
 
@@ -97,4 +97,8 @@ Only add an extension when it is domain-independent and used by multiple modules
 
 ## Testing
 
-Run the package tests from the `BaseCore` scheme. Tests cover logging filters and injection, lock-isolated mutation, environments, errors, and extensions.
+Tests cover severity filtering, injected destinations, lock-isolated mutation, environments, errors and extensions.
+
+```sh
+swift test --package-path Packages/BaseCore
+```

@@ -16,7 +16,7 @@ final class ResponseHandlerValidateTests: XCTestCase {
         let res = NetworkResponse(request: req, statusCode: 204, data: Data(), headers: [:])
 
         await XCTAssertNoThrowAsync {
-            try await handler.validate(res)
+            try handler.validate(res)
         }
     }
 
@@ -26,7 +26,7 @@ final class ResponseHandlerValidateTests: XCTestCase {
         let res = NetworkResponse(request: req, statusCode: 404, data: Data(), headers: [:])
 
         await XCTAssertThrowsErrorAsync {
-            try await handler.validate(res)
+            try handler.validate(res)
         } onError: { error in
             guard case NetworkError.notFound = error else {
                 return XCTFail("Expected .notFound")
@@ -40,7 +40,7 @@ final class ResponseHandlerValidateTests: XCTestCase {
         let res = NetworkResponse(request: req, statusCode: 500, data: Data("err".utf8), headers: [:])
 
         await XCTAssertThrowsErrorAsync {
-            try await handler.validate(res)
+            try handler.validate(res)
         } onError: { error in
             guard case NetworkError.serverError(let code, _, _) = error else {
                 return XCTFail("Expected serverError")

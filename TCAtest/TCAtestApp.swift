@@ -5,17 +5,25 @@
 //  Created by baner on 12/13/25.
 //
 
+import Foundation
 import SwiftUI
 import ComposableArchitecture
 import AppFeature
 
 @main
 struct TCAtestApp: App {
-  @AppStorage("appearance.mode") private var appearanceRawValue = AppearanceMode.system.rawValue
-  @AppStorage("app.language") private var languageRawValue = AppLanguage.english.rawValue
+  @AppStorage(AppSettings.appearanceKey) private var appearanceRawValue = AppearanceMode.system.rawValue
+  @AppStorage(AppSettings.languageKey) private var languageRawValue = AppLanguage.english.rawValue
 
   private let store = Store(initialState: AppFeature.State()) {
     AppFeature()
+  } withDependencies: {
+    #if DEBUG
+    if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+      $0.postsClient.fetchPosts = { [] }
+      $0.catalogClient.fetchProducts = { _ in [] }
+    }
+    #endif
   }
 
   var body: some Scene {

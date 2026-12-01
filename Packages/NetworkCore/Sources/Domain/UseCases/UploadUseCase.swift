@@ -47,30 +47,8 @@ public actor UploadUseCase: UploadUseCaseProtocol {
         _ requests: [UploadRequest],
         maxConcurrent: Int = 3
     ) async throws -> [NetworkResponse] {
-        try await withThrowingTaskGroup(of: NetworkResponse.self) { group in
-            var results: [NetworkResponse] = []
-            results.reserveCapacity(requests.count)
-            
-            for request in requests.prefix(maxConcurrent) {
-                group.addTask {
-                    try await self.uploadFile(request)
-                }
-            }
-            
-            var remainingRequests = requests.dropFirst(maxConcurrent)
-            
-            for try await result in group {
-                results.append(result)
-                
-                if let nextRequest = remainingRequests.popFirst() {
-                    group.addTask {
-                        try await self.uploadFile(nextRequest)
-                    }
-                }
-            }
-            
-            return results
-        }
+        try await performBounded(requests, maxConcurrent: maxConcurrent) { try await self.uploadFile($0) }
+            .map(\.value)
     }
     
     public func uploadMultipart(

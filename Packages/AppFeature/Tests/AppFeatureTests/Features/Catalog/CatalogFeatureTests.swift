@@ -45,6 +45,38 @@ struct CatalogFeatureTests {
         }
     }
 
+    @Test func `Search cancels the previous request and debounces the latest query`() async {
+        let clock = TestClock()
+        let product = makeProduct()
+        let store = TestStore(initialState: CatalogFeature.State()) {
+            CatalogFeature()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.catalogClient.fetchProducts = { query in
+                if query == "" {
+                    try await clock.sleep(for: .milliseconds(100))
+                    return []
+                }
+                #expect(query == "camera")
+                return [product]
+            }
+        }
+
+        await store.send(.task) { $0.isLoading = true }
+        await store.send(.searchQueryChanged("cam")) {
+            $0.searchQuery = "cam"
+            $0.isLoading = false
+        }
+        await clock.advance(by: .milliseconds(150))
+        await store.send(.searchQueryChanged("camera")) { $0.searchQuery = "camera" }
+        await clock.advance(by: .milliseconds(350))
+        await store.receive(\.refresh) { $0.isLoading = true }
+        await store.receive(\.response) {
+            $0.products = [product]
+            $0.isLoading = false
+        }
+    }
+
     private func makeProduct() -> Product {
         Product(
             id: 1,

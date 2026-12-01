@@ -1,33 +1,55 @@
 # AppDependencies
 
-AppDependencies is the boundary between infrastructure modules and TCA's dependency system. NetworkCore and StorageCore remain independent of TCA, while features avoid constructing live infrastructure clients. The package, product, target, tests, and imports all use the `AppDependencies` name.
+This package connects NetworkCore and StorageCore to TCA dependency values. Feature code can receive a shared transport or cache and expose a narrower endpoint client beside its consumer.
 
-## Dependencies
+| Dependency | Live | Test default |
+|---|---|---|
+| `networkClient` | `AnyNetworkClient.live` | A client that throws `NetworkError.invalidRequest` |
+| `cache` | `CacheClient.disk()` | A cache miss with inert writes and deletes |
 
-- `DependencyValues.networkClient`: the live `AnyNetworkClient`.
-- `DependencyValues.cache`: a closure-based `CacheClient` backed by `DiskCache`.
+## Use an adapter
 
 ```swift
+import AppDependencies
+import ComposableArchitecture
+import NetworkCore
+
 @Reducer
 struct FeedFeature {
     @Dependency(\.networkClient) var networkClient
     @Dependency(\.cache) var cache
+
+    @ObservableState
+    struct State: Equatable {}
+
+    enum Action { case refresh }
+
+    var body: some ReducerOf<Self> {
+        Reduce { _, action in
+            switch action {
+            case .refresh:
+                return .run { [networkClient, cache] _ in
+                    let response = try await networkClient.send(NetworkRequest(path: "/posts"))
+                    try await cache.save("feed", response.data)
+                }
+            }
+        }
+    }
 }
 ```
 
-Override dependencies in tests:
+Override `networkClient` with `AnyNetworkClient` wrapping a fixture actor, or override the feature client at a higher level. For cache tests, use `CacheClient.disk(directory:)` with a temporary directory, or supply closures for the exact behavior under test.
 
 ```swift
 let store = TestStore(initialState: FeedFeature.State()) {
     FeedFeature()
 } withDependencies: {
-    $0.networkClient = AnyNetworkClient(MockNetworkClient())
-    $0.cache = CacheClient(
-        load: { _ in nil },
-        save: { _, _ in },
-        remove: { _ in }
-    )
+    $0.cache = CacheClient(load: { _ in nil }, save: { _, _ in }, remove: { _ in })
 }
 ```
 
-Adapters perform wiring and type translation only. They must not contain feature business logic. Keep a feature-specific client beside its only consumer; place shared infrastructure adapters here.
+Choose the live endpoint at the composition or client boundary. Convert infrastructure errors to user-facing failure cases in the owning reducer.
+
+```sh
+swift test --package-path Packages/AppDependencies
+```

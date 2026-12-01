@@ -19,9 +19,7 @@ public actor DiskCache: CacheService {
         let data: Data?
 
         do {
-            data = try await Task.detached {
-                try Data(contentsOf: url)
-            }.value
+            data = try Data(contentsOf: url)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             data = nil
         } catch {
@@ -36,13 +34,8 @@ public actor DiskCache: CacheService {
         let url = try fileURL(for: key)
 
         do {
-            try await Task.detached {
-                try FileManager.default.createDirectory(
-                    at: url.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                try data.write(to: url, options: .atomic)
-            }.value
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
             logger.logSave(key: key)
         } catch {
             throw StorageError.underlying("Disk cache save failed: \(error)")
@@ -53,10 +46,9 @@ public actor DiskCache: CacheService {
         let url = try fileURL(for: key)
 
         do {
-            try await Task.detached {
-                guard FileManager.default.fileExists(atPath: url.path) else { return }
-                try FileManager.default.removeItem(at: url)
-            }.value
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Removing an absent cache entry is idempotent.
         } catch {
             throw StorageError.underlying("Disk cache remove failed: \(error)")
         }

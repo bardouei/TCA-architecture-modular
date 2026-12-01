@@ -1,79 +1,90 @@
 # NetworkCore
 
-NetworkCore provides networking without depending on UI or TCA. Domain contains requests, responses, protocols, and errors. Data contains URLSession clients, request building, and response handling. Cross-cutting behavior such as queues, caching, authentication, and logging lives in interceptor-oriented components.
+NetworkCore exposes HTTP requests, transfers, bounded concurrency and opt-in response caching. Applications can use `URLSessionNetworkClient` directly or inject `AnyNetworkClient` across a boundary.
 
-## Capabilities
-
-- Single requests with `send`
-- Bounded concurrent requests with `sendMultiple`
-- Sequential requests using an awaited loop
-- Priority scheduling with `RequestQueue`
-- Single and concurrent file downloads
-- File upload and multipart upload
-- In-memory response caching with `NetworkCache`
-- Headers, query parameters, JSON bodies, timeout, retry, and URL cache policies
-- Type erasure through `AnyNetworkClient`
-
-## Single, concurrent, and sequential requests
+## Requests and JSON
 
 ```swift
-let client = AnyNetworkClient.live
+import Foundation
+import NetworkCore
+
+struct Post: Decodable, Sendable {
+    let id: Int
+    let title: String
+}
+
 let baseURL = URL(string: "https://jsonplaceholder.typicode.com")!
-let request = NetworkRequest(baseURL: baseURL, path: "/posts/1")
-let response = try await client.send(request)
+let client = URLSessionNetworkClient(configuration: .init(baseURL: baseURL))
+let request = NetworkRequest(path: "/posts/1")
+let post = try await client.send(request).decode(Post.self)
+```
 
-let requests = (1...4).map {
-    NetworkRequest(baseURL: baseURL, path: "/posts/\($0)")
+Pass a base URL in `NetworkConfiguration` or on an individual request. Paths are relative to the selected HTTP(S) base URL. A leading slash resolves from the origin. Pass structured query values through `queryParameters` and use `NetworkRequest.jsonRequest` for JSON bodies. Use `NetworkUseCase` for a typed decode wrapper or `executeRaw` for status and headers.
+
+The default response handler accepts 2xx. It maps common client statuses to `NetworkError` and exposes retry timing from `Retry-After`. The client maps URLSession errors and task cancellation. Interceptors may adapt requests, process responses and opt into bounded retries. The authentication interceptor replaces the bearer header and coordinates refreshes with its token provider. URLSession-level cache policy and the application-managed response cache are separate controls.
+
+## Choose a concurrency API
+
+| API | Scheduling | Result order |
+|---|---|---|
+| `URLSessionNetworkClient.sendMultiple` | Bounded task group | Input order |
+| Protocol default `sendMultiple` | Bounded task group | Completion order |
+| `DownloadUseCase.downloadMultiple`, `UploadUseCase.uploadMultiple` | Bounded task group | Completion order |
+| `RequestQueue.enqueue`, `enqueueMultiple` | Configurable active limit, priority followed by FIFO for waiting requests | `enqueueMultiple` returns completion order |
+| An awaited `for` loop | One operation at a time | Input order |
+
+```swift
+let requests = (1...4).map { NetworkRequest(path: "/posts/\($0)") }
+let responses = try await client.sendMultiple(requests, maxConcurrent: 2)
+
+let queue = RequestQueue(networkClient: client, maxConcurrentRequests: 2)
+let urgentRequest = NetworkRequest(path: "/posts/1")
+let response = try await queue.enqueue(urgentRequest, priority: .urgent)
+```
+
+Batch limits must be positive. The queue clamps its capacity to at least one, uses `NetworkRequest.id` for cancellation and rejects concurrent submissions using the same ID. Canceling an active request resumes the caller promptly. Its capacity slot becomes available when the transport finishes. Priority applies to waiting work.
+
+## Transfer files
+
+```swift
+func transfer(
+    client: URLSessionNetworkClient,
+    remoteURL: URL,
+    destination: URL,
+    localFile: URL
+) async throws {
+    let download = DownloadRequest(url: remoteURL, destinationURL: destination)
+    let downloaded = try await client.download(download)
+    print(downloaded.localURL.lastPathComponent)
+
+    let upload = UploadRequest(
+        request: NetworkRequest(method: .post, path: "/posts"),
+        fileURL: localFile,
+        mimeType: "text/plain"
+    )
+    _ = try await client.upload(upload)
 }
-let concurrent = try await client.sendMultiple(requests, maxConcurrent: 2)
+```
 
-var sequential: [NetworkResponse] = []
-for request in requests {
-    sequential.append(try await client.send(request))
+Downloads validate the HTTP status before publishing a file. Existing destinations survive HTTP failures. Supply a distinct destination per simultaneous download. Progress and resume data are available with a real URLSession. The file upload sends a raw body and uses `mimeType` when the request lacks a content type. For form fields and a named file part, pass `MultipartFormData` to `uploadMultipart`. The encoded body has a 20 MiB limit.
+
+## Cache public responses
+
+```swift
+let cache = NetworkCache(defaultExpiration: 120)
+let publicRequest = NetworkRequest(baseURL: baseURL, path: "/posts/1")
+if let cached = await cache.retrieve(for: publicRequest) {
+    print(cached.response.statusCode)
+} else {
+    let fetched = try await client.send(publicRequest)
+    await cache.store(fetched, for: publicRequest, policy: .memoryOnly)
 }
 ```
 
-The live client's `sendMultiple` implementation preserves input order while limiting active tasks.
+Use a dedicated cache for each configured origin or include the base URL in requests. Identity includes method, base URL, path, headers, query and a body digest. The cache skips unsuccessful responses, credential-bearing requests and responses with private or no-store directives. `.memoryAndDisk` opts into protected cache files. `clear()` removes files owned by this cache format. Default expiration is 300 seconds. Select a retention policy appropriate to the endpoint and keep credentials in explicit authentication infrastructure.
 
-## Priority queue
+Inject a `URLSessionProtocol` fixture for requests and file paths. Test app-level effects with an injected client.
 
-```swift
-let configuration = URLSessionNetworkClient.NetworkConfiguration(baseURL: baseURL)
-let sessionClient = URLSessionNetworkClient(configuration: configuration)
-let queue = RequestQueue(networkClient: sessionClient, maxConcurrentRequests: 2)
-
-async let urgent = queue.enqueue(profileRequest, priority: .urgent)
-async let normal = queue.enqueue(feedRequest, priority: .medium)
-let responses = try await [urgent, normal]
+```sh
+swift test --package-path Packages/NetworkCore
 ```
-
-Cancellation removes a waiting request or cancels its active task. `cancelAll()` resumes all waiting continuations with cancellation and clears the queue.
-
-## Downloads and uploads
-
-```swift
-let destination = FileManager.default.temporaryDirectory.appending(path: "sample.jpg")
-let download = DownloadRequest(url: imageURL, destinationURL: destination)
-let downloaded = try await client.download(download)
-
-let upload = UploadRequest(
-    request: NetworkRequest(method: .post, baseURL: apiURL, path: "/upload"),
-    fileURL: localFileURL,
-    fileKey: "file",
-    mimeType: "image/jpeg"
-)
-_ = try await client.upload(upload)
-```
-
-Use a throwing task group for multiple downloads. Use `URLSessionNetworkClient.uploadMultipart` when form fields and multipart body construction are required.
-
-## Cache
-
-```swift
-let cache = NetworkCache(defaultExpiration: 300)
-await cache.store(response, for: request, policy: .memoryOnly)
-let cached = await cache.retrieve(for: request)
-await cache.remove(for: request)
-```
-
-Map `NetworkError` to stable UI failures at the feature boundary. Never swallow cancellation, log credentials, or use HTTP for production endpoints.
