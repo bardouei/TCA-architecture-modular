@@ -172,6 +172,107 @@ final class NetworkRegressionTests: XCTestCase {
         }
     }
 
+    func testCancellationWhileResponseInterceptorIsRunningWinsOverSuccess() async throws {
+        let interceptor = PausedResponseInterceptor()
+        let client = URLSessionNetworkClient(
+            configuration: .init(baseURL: Self.baseURL),
+            session: GatedSession(),
+            interceptors: [interceptor]
+        )
+        let task = Task { try await client.send(NetworkRequest(path: "/ready")) }
+        await interceptor.started.wait()
+        task.cancel()
+        await interceptor.release.open()
+
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation after response interception")
+        } catch NetworkError.cancelled {
+        }
+    }
+
+    func testCanceledUploadDoesNotReportCompletionForNoncooperativeSession() async throws {
+        let session = GatedSession()
+        let client = URLSessionNetworkClient(configuration: .init(baseURL: Self.baseURL), session: session)
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data([1, 2, 3]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let upload = UploadRequest(request: NetworkRequest(method: .post, path: "/hold"), fileURL: file)
+        let progress = AsyncStream<Int64>.makeStream()
+        let task = Task {
+            try await client.upload(upload) { progress.continuation.yield($0.totalBytesSent) }
+        }
+        await session.started.wait()
+        task.cancel()
+        await session.release.open()
+
+        do {
+            _ = try await task.value
+            XCTFail("Expected canceled upload to fail")
+        } catch NetworkError.cancelled {
+        }
+        progress.continuation.finish()
+        var updates: [Int64] = []
+        for await update in progress.stream { updates.append(update) }
+        XCTAssertEqual(updates, [0])
+    }
+
+    func testMultipartCancellationIsMappedEvenWhenSessionReturnsSuccess() async throws {
+        let session = GatedSession()
+        let client = URLSessionNetworkClient(configuration: .init(baseURL: Self.baseURL), session: session)
+        let request = NetworkRequest(method: .post, path: "/hold")
+        let form = MultipartFormData(parts: [.text("hello", name: "message")])
+        let task = Task { try await client.uploadMultipart(request, multipartData: form) }
+        await session.started.wait()
+        task.cancel()
+        await session.release.open()
+
+        do {
+            _ = try await task.value
+            XCTFail("Expected canceled multipart request to fail")
+        } catch NetworkError.cancelled {
+        }
+    }
+
+    func testMemoryOnlyReplacementRemovesAnOlderDiskEntry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = NetworkCache(diskDirectory: folder)
+        let request = NetworkRequest(baseURL: Self.baseURL, path: "/item")
+        let initial = NetworkResponse(request: request, statusCode: 200, data: Data([1]), headers: [:])
+        let replacement = NetworkResponse(request: request, statusCode: 200, data: Data([2]), headers: [:])
+        await cache.store(initial, for: request, policy: .memoryAndDisk)
+        let reopened = NetworkCache(diskDirectory: folder)
+        let diskEntry = await reopened.retrieve(for: request)
+        XCTAssertEqual(diskEntry?.data, Data([1]))
+
+        await cache.store(replacement, for: request, policy: .memoryOnly)
+        let current = await cache.retrieve(for: request)
+        let freshReader = NetworkCache(diskDirectory: folder)
+        let oldDiskEntry = await freshReader.retrieve(for: request)
+        XCTAssertEqual(current?.data, Data([2]))
+        XCTAssertNil(oldDiskEntry)
+    }
+
+    func testRetryLimitCountsRetriesAfterTheInitialAttempt() async throws {
+        let session = RetryLimitSession()
+        let client = URLSessionNetworkClient(
+            configuration: .init(baseURL: Self.baseURL, maxRetries: 2, initialRetryDelay: 0),
+            session: session,
+            interceptors: [RetryRateLimitInterceptor()]
+        )
+
+        do {
+            _ = try await client.send(NetworkRequest(path: "/limited"))
+            XCTFail("Expected the final rate-limit response to be returned as an error")
+        } catch NetworkError.rateLimited(let retryAfter) {
+            XCTAssertEqual(retryAfter, 0)
+        }
+
+        let attempts = await session.attempts
+        XCTAssertEqual(attempts, 3)
+    }
+
     private static let baseURL = URL(string: "https://example.com")!
 }
 
@@ -194,7 +295,20 @@ private struct GatedSession: URLSessionProtocol {
     }
 
     func upload(for request: URLRequest, from data: Data) async throws -> (Data, URLResponse) {
-        throw NetworkError.invalidRequest
+        try await self.data(for: request)
+    }
+}
+
+private struct PausedResponseInterceptor: RequestInterceptorProtocol {
+    let started = Gate()
+    let release = Gate()
+
+    func adapt(_ request: NetworkRequest) async throws -> NetworkRequest { request }
+
+    func handle(response: NetworkResponse, request: NetworkRequest) async throws -> NetworkResponse {
+        await started.open()
+        await release.wait()
+        return response
     }
 }
 
@@ -211,5 +325,35 @@ private actor Gate {
         isOpen = true
         for waiter in waiters { waiter.resume() }
         waiters.removeAll()
+    }
+}
+
+private struct RetryRateLimitInterceptor: RequestInterceptorProtocol {
+    func shouldRetry(response: NetworkResponse, request: NetworkRequest) async throws -> Bool {
+        response.statusCode == 429
+    }
+}
+
+private actor RetryLimitSession: URLSessionProtocol {
+    private(set) var attempts = 0
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        attempts += 1
+        let url = try XCTUnwrap(request.url)
+        let response = try XCTUnwrap(HTTPURLResponse(
+            url: url,
+            statusCode: 429,
+            httpVersion: nil,
+            headerFields: ["Retry-After": "0"]
+        ))
+        return (Data(), response)
+    }
+
+    func download(for request: URLRequest) async throws -> (URL, URLResponse) {
+        throw NetworkError.invalidRequest
+    }
+
+    func upload(for request: URLRequest, from data: Data) async throws -> (Data, URLResponse) {
+        throw NetworkError.invalidRequest
     }
 }

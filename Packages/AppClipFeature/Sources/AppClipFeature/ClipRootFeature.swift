@@ -79,14 +79,7 @@ public struct ClipRootFeature {
         Reduce { state, action in
             switch action {
             case .task, .retryTapped:
-                state.isLoading = true
-                state.failure = nil
-                let id = state.postId
-                let postClient = self.postClient
-                return .run { send in
-                    await send(.postResponse(TaskResult { try await postClient.fetchPost(id) }))
-                }
-                .cancellable(id: CancelID.loadPost, cancelInFlight: true)
+                return loadPost(&state)
 
             case let .invocationURLReceived(url):
                 guard let postId = AppClipInvocation.postID(from: url), postId != state.postId else {
@@ -94,15 +87,19 @@ public struct ClipRootFeature {
                 }
                 state.postId = postId
                 state.post = nil
-                return .send(.task)
+                return loadPost(&state)
 
             case .cancelLoading:
                 state.isLoading = false
                 return .cancel(id: CancelID.loadPost)
 
             case let .postResponse(.success(post)):
-                state.post = post
                 state.isLoading = false
+                guard post.id == state.postId else {
+                    state.failure = .invalidData
+                    return .none
+                }
+                state.post = post
                 state.failure = nil
                 return .none
 
@@ -118,6 +115,18 @@ public struct ClipRootFeature {
                 return .none
             }
         }
+    }
+
+    private func loadPost(_ state: inout State) -> Effect<Action> {
+        state.isLoading = true
+        state.failure = nil
+        let id = state.postId
+        let postClient = self.postClient
+        return .run { send in
+            let result = await TaskResult { try await postClient.fetchPost(id) }
+            await send(.postResponse(result))
+        }
+        .cancellable(id: CancelID.loadPost, cancelInFlight: true)
     }
 }
 

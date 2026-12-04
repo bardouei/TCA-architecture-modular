@@ -57,7 +57,7 @@ let draft = try await database.fetch(Draft.self, id: "draft-1")
 try await database.delete(Draft.self, id: "draft-1")
 ```
 
-The packaged model is `CoreDataModel`. The default initializer creates the persistent store. Set `inMemory: true` for tests and ephemeral demonstrations. The database upserts records by Swift type name and caller-provided ID. Keep type names distinct and plan a data migration before renaming a persisted type. Reuse one database store for a feature or app so its Core Data context schedules writes consistently.
+The packaged model is `CoreDataModel`. The default initializer creates the persistent store. Pass `storeURL:` to select an explicit SQLite file. Set `inMemory: true` for tests and ephemeral demonstrations. An explicit file URL is reserved for disk stores. The database upserts records by Swift type name and caller-provided ID. Keep type names distinct and plan a data migration before renaming a persisted type. Reuse one database store for a feature or app so its Core Data context schedules writes consistently.
 
 ```sh
 swift test --package-path Packages/StorageCore

@@ -48,6 +48,25 @@ final class ResponseHandlerValidateTests: XCTestCase {
             XCTAssertEqual(code, 500)
         }
     }
+    func testRetryAfterAcceptsAnHTTPDateAndRejectsAnInvalidDelay() {
+        let request = NetworkRequest(path: "/")
+        let past = NetworkResponse(
+            request: request,
+            statusCode: 429,
+            data: Data(),
+            headers: ["Retry-After": "Sun, 06 Nov 1994 08:49:37 GMT"]
+        )
+        let invalid = NetworkResponse(
+            request: request,
+            statusCode: 429,
+            data: Data(),
+            headers: ["retry-after": "-1"]
+        )
+
+        XCTAssertEqual(past.retryAfter, 0)
+        XCTAssertNil(invalid.retryAfter)
+    }
+
 }
 
 extension XCTestCase {

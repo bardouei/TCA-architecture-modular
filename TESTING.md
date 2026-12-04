@@ -29,10 +29,10 @@ xcodebuild build -project TCAtest.xcodeproj -scheme MyAppClip \
 | Layer | What to exercise | Fixture |
 |---|---|---|
 | Base and domain | Value validation, serialization and repository error propagation | In-memory values and mock repositories |
-| Network | HTTP mapping, retry, request identity, cancellation, concurrency and transfer files | Injected sessions, gated tasks and temporary files |
-| Storage | Primitive types, missing values, cache cleanup and Core Data upserts | Unique UserDefaults suites and in-memory stores |
+| Network | HTTP mapping, retry budgets, request identity, cancellation, priority and FIFO scheduling, and transfer files | Injected sessions, gated tasks and temporary files |
+| Storage | Primitive types, preference and token use cases, cache cleanup, Core Data upserts and reopening SQLite stores | Unique UserDefaults suites, injected secure stores and temporary SQLite files |
 | App dependencies | Adapters and dependency overrides | Temporary disk directory and test dependency context |
-| Main feature and App Clip | Loading, errors, navigation, debounce, retry and invocation parsing | TCA `TestStore`, injected clients and `TestClock` |
+| Main feature and App Clip | Loading, errors, navigation, debounce cancellation, refresh, superseded invocations and response identity | TCA `TestStore`, injected clients and `TestClock` |
 | Main application | App composition and navigation to the Modules tab | `--ui-testing` with deterministic clients |
 
 App Clip reducer tests run in SwiftPM. Test invocation from an actual App Clip experience separately on a signed device. The public demo endpoints are used for manual checks.

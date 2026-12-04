@@ -7,8 +7,8 @@
 
 import Foundation
 
-public protocol LoadPreferenceUseCase {
-    func execute<T: Codable>(_ type: T.Type, key: StorageKey) async throws -> T
+public protocol LoadPreferenceUseCase: Sendable {
+    func execute<T: Codable & Sendable>(_ type: T.Type, key: StorageKey) async throws -> T
 }
 
 public final class DefaultLoadPreferenceUseCase: LoadPreferenceUseCase {
@@ -19,7 +19,7 @@ public final class DefaultLoadPreferenceUseCase: LoadPreferenceUseCase {
         self.store = store
     }
 
-    public func execute<T: Codable & Sendable & Sendable>(_ type: T.Type, key: StorageKey) async throws -> T {
+    public func execute<T: Codable & Sendable>(_ type: T.Type, key: StorageKey) async throws -> T {
         try await store.get(type, for: key)
     }
 }

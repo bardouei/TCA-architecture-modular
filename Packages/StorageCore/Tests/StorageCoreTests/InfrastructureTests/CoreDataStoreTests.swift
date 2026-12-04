@@ -40,4 +40,21 @@ final class CoreDataStoreTests: XCTestCase {
         let otherType = try await store.fetch(String.self, id: id)
         XCTAssertEqual(otherType, "Other type")
     }
+
+    func testSQLiteStorePersistsRecordsAcrossContainerInstances() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "records.sqlite")
+        let record = Record(title: "Durable")
+        do {
+            let store = try await CoreDataStore(stack: CoreDataStack(storeURL: url))
+            try await store.save(record, id: "persistent")
+        }
+
+        let reopened = try await CoreDataStore(stack: CoreDataStack(storeURL: url))
+        let restored = try await reopened.fetch(Record.self, id: "persistent")
+        XCTAssertEqual(restored, record)
+    }
 }

@@ -37,6 +37,7 @@ let package = Package(
             dependencies: [
                 "AppFeature",
                 "DomainCore",
+                "NetworkCore",
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
             ]
         )

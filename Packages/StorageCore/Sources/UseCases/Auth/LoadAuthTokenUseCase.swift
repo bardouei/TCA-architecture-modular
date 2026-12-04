@@ -21,6 +21,9 @@ public final class DefaultLoadAuthTokenUseCase: LoadAuthTokenUseCase {
 
     public func execute() async throws -> String {
         let data = try await secureStore.load(for: StorageKeys.Auth.token)
-        return String(decoding: data, as: UTF8.self)
+        guard let token = String(data: data, encoding: .utf8) else {
+            throw StorageError.decoding
+        }
+        return token
     }
 }

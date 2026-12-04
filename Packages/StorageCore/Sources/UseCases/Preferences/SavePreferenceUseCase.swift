@@ -7,8 +7,8 @@
 
 import Foundation
 
-public protocol SavePreferenceUseCase {
-    func execute<T: Codable>(_ value: T, key: StorageKey) async throws
+public protocol SavePreferenceUseCase: Sendable {
+    func execute<T: Codable & Sendable>(_ value: T, key: StorageKey) async throws
 }
 
 public final class DefaultSavePreferenceUseCase: SavePreferenceUseCase {
@@ -19,7 +19,7 @@ public final class DefaultSavePreferenceUseCase: SavePreferenceUseCase {
         self.store = store
     }
 
-    public func execute<T: Codable & Sendable & Sendable>(_ value: T, key: StorageKey) async throws {
+    public func execute<T: Codable & Sendable>(_ value: T, key: StorageKey) async throws {
         try await store.set(value, for: key)
     }
 }

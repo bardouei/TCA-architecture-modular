@@ -70,11 +70,53 @@ struct CatalogFeatureTests {
         await clock.advance(by: .milliseconds(150))
         await store.send(.searchQueryChanged("camera")) { $0.searchQuery = "camera" }
         await clock.advance(by: .milliseconds(350))
-        await store.receive(\.refresh) { $0.isLoading = true }
+        await store.receive(\.searchDebounceFinished) { $0.isLoading = true }
         await store.receive(\.response) {
             $0.products = [product]
             $0.isLoading = false
         }
+    }
+
+    @Test func refreshReplacesDebounceAndClearsPreviousFailure() async {
+        let clock = TestClock()
+        var state = CatalogFeature.State()
+        state.failure = .connection
+        let store = TestStore(initialState: state) {
+            CatalogFeature()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.catalogClient.fetchProducts = { query in
+                #expect(query == "tripod")
+                return []
+            }
+        }
+
+        await store.send(.searchQueryChanged("tripod")) {
+            $0.searchQuery = "tripod"
+            $0.failure = nil
+        }
+        await store.send(.refresh) { $0.isLoading = true }
+        await store.receive(\.response) { $0.isLoading = false }
+        await clock.advance(by: .seconds(1))
+        await store.finish()
+    }
+
+    @Test func disappearingCancelsPendingSearch() async {
+        let clock = TestClock()
+        let store = TestStore(initialState: CatalogFeature.State()) {
+            CatalogFeature()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.catalogClient.fetchProducts = { _ in
+                Issue.record("A canceled search must not reach the catalog client")
+                return []
+            }
+        }
+
+        await store.send(.searchQueryChanged("tripod")) { $0.searchQuery = "tripod" }
+        await store.send(.cancelLoading)
+        await clock.advance(by: .seconds(1))
+        await store.finish()
     }
 
     private func makeProduct() -> Product {

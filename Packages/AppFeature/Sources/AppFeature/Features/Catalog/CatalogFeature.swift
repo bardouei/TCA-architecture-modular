@@ -27,6 +27,7 @@ public struct CatalogFeature {
         case refresh
         case searchQueryChanged(String)
         case cancelLoading
+        case searchDebounceFinished(String)
         case response(TaskResult<[Product]>)
         case productTapped(Product)
         case path(StackAction<Destination.State, Destination.Action>)
@@ -41,17 +42,7 @@ public struct CatalogFeature {
         Reduce { state, action in
             switch action {
             case .task, .refresh:
-                state.isLoading = true
-                state.failure = nil
-                let query = state.searchQuery
-                let client = self.client
-                return .concatenate(
-                    .cancel(id: CancelID.search),
-                    .run { send in
-                        await send(.response(TaskResult { try await client.fetchProducts(query) }))
-                    }
-                    .cancellable(id: CancelID.request, cancelInFlight: true)
-                )
+                return .concatenate(.cancel(id: CancelID.search), loadProducts(&state))
             case let .searchQueryChanged(query):
                 guard query != state.searchQuery else { return .none }
                 state.searchQuery = query
@@ -62,10 +53,13 @@ public struct CatalogFeature {
                     .cancel(id: CancelID.request),
                     .run { send in
                         try await clock.sleep(for: .milliseconds(350))
-                        await send(.refresh)
+                        await send(.searchDebounceFinished(query))
                     }
                 )
                 .cancellable(id: CancelID.search, cancelInFlight: true)
+            case let .searchDebounceFinished(query):
+                guard query == state.searchQuery else { return .none }
+                return loadProducts(&state)
             case .cancelLoading:
                 state.isLoading = false
                 return .merge(.cancel(id: CancelID.request), .cancel(id: CancelID.search))
@@ -86,6 +80,17 @@ public struct CatalogFeature {
                 return .none
             }
         }.forEach(\.path, action: \.path)
+    }
+
+    private func loadProducts(_ state: inout State) -> Effect<Action> {
+        state.isLoading = true
+        state.failure = nil
+        let query = state.searchQuery
+        let client = self.client
+        return .run { send in
+            await send(.response(TaskResult { try await client.fetchProducts(query) }))
+        }
+        .cancellable(id: CancelID.request, cancelInFlight: true)
     }
 }
 

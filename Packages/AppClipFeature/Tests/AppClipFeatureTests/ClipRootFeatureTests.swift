@@ -44,8 +44,8 @@ struct ClipRootFeatureTests {
         await store.send(.invocationURLReceived(url)) {
             $0.postId = current.id
             $0.post = nil
+            $0.isLoading = true
         }
-        await store.receive(\.task) { $0.isLoading = true }
         await store.receive(\.postResponse) {
             $0.isLoading = false
             $0.post = current
@@ -80,6 +80,45 @@ struct ClipRootFeatureTests {
                 _ = try JSONDecoder().decode(EntityPost.self, from: Data())
                 return EntityPost(id: 1, title: "Unexpected", body: "")
             }
+        }
+
+        await store.send(.task) { $0.isLoading = true }
+        await store.receive(\.postResponse) {
+            $0.isLoading = false
+            $0.failure = .invalidData
+        }
+    }
+    @Test func latestInvocationCancelsThePreviousPostRequest() async throws {
+        let clock = TestClock()
+        let url = try #require(URL(string: "https://example.com/posts/12"))
+        let current = EntityPost(id: 12, title: "Current", body: "Body")
+        let store = TestStore(initialState: ClipRootFeature.State(postId: 1)) {
+            ClipRootFeature()
+        } withDependencies: {
+            $0.appClipPostClient.fetchPost = { id in
+                if id == 1 {
+                    try await clock.sleep(for: .seconds(5))
+                    return EntityPost(id: 1, title: "Stale", body: "Body")
+                }
+                return current
+            }
+        }
+
+        await store.send(.task) { $0.isLoading = true }
+        await store.send(.invocationURLReceived(url)) { $0.postId = 12 }
+        await store.receive(\.postResponse) {
+            $0.post = current
+            $0.isLoading = false
+        }
+        await clock.advance(by: .seconds(5))
+        await store.finish()
+    }
+
+    @Test func responseForAnotherPostIsRejected() async {
+        let store = TestStore(initialState: ClipRootFeature.State(postId: 12)) {
+            ClipRootFeature()
+        } withDependencies: {
+            $0.appClipPostClient.fetchPost = { _ in EntityPost(id: 1, title: "Wrong", body: "Body") }
         }
 
         await store.send(.task) { $0.isLoading = true }
