@@ -126,4 +126,14 @@ final class CoreDataStoreTests: XCTestCase {
         let restored = try await store.fetch(RenamedDraft.self, id: "draft")
         XCTAssertEqual(restored, RenamedDraft(title: "Saved"))
     }
+
+    func testProgrammaticModelMatchesPackagedModelVersion() async throws {
+        let stack = try await CoreDataStack(inMemory: true)
+        let packaged = stack.container.managedObjectModel
+        let programmatic = CoreDataStack.makeRecordModel()
+
+        XCTAssertEqual(programmatic.entityVersionHashesByName, packaged.entityVersionHashesByName)
+        XCTAssertEqual(programmatic.versionIdentifiers, packaged.versionIdentifiers)
+        XCTAssertEqual(programmatic.entitiesByName["CDRecord"]?.uniquenessConstraints.count, 1)
+    }
 }

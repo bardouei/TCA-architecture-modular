@@ -17,10 +17,7 @@ public final class CoreDataStack: @unchecked Sendable {
         inMemory: Bool = false,
         storeURL: URL? = nil
     ) async throws {
-        guard let modelURL = Bundle.module.url(forResource: modelName, withExtension: "momd"),
-              let model = NSManagedObjectModel(contentsOf: modelURL) else {
-            throw StorageError.underlying("CoreData model '\(modelName)' was not found in StorageCore resources")
-        }
+        let model = try Self.loadModel(named: modelName)
         container = NSPersistentContainer(name: modelName, managedObjectModel: model)
 
         if let storeURL {
@@ -59,5 +56,47 @@ public final class CoreDataStack: @unchecked Sendable {
         let ctx = container.newBackgroundContext()
         ctx.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
         return ctx
+    }
+
+    private static func loadModel(named name: String) throws -> NSManagedObjectModel {
+        if let url = Bundle.module.url(forResource: name, withExtension: "momd") {
+            guard let model = NSManagedObjectModel(contentsOf: url) else {
+                throw StorageError.underlying("Could not load the compiled Core Data model '\(name)'")
+            }
+            return model
+        }
+        if name == "CoreDataModel",
+           Bundle.module.url(forResource: name, withExtension: "xcdatamodeld") != nil {
+            return makeRecordModel()
+        }
+        throw StorageError.underlying("CoreData model '\(name)' was not found in StorageCore resources")
+    }
+
+    // The native SwiftPM build can copy the source model without running momc.
+    // Keep this schema compatible with CoreDataModel.xcdatamodeld.
+    static func makeRecordModel() -> NSManagedObjectModel {
+        let entity = NSEntityDescription()
+        entity.name = "CDRecord"
+        entity.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
+
+        let attributes: [(String, NSAttributeType)] = [
+            ("id", .stringAttributeType),
+            ("payload", .binaryDataAttributeType),
+            ("type", .stringAttributeType),
+            ("updatedAt", .dateAttributeType)
+        ]
+        entity.properties = attributes.map { name, type in
+            let attribute = NSAttributeDescription()
+            attribute.name = name
+            attribute.attributeType = type
+            attribute.isOptional = false
+            return attribute
+        }
+        entity.uniquenessConstraints = [["id", "type"]]
+
+        let model = NSManagedObjectModel()
+        model.versionIdentifiers = [""]
+        model.entities = [entity]
+        return model
     }
 }

@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: "0 3 * * 1"
 
+permissions:
+  contents: read
+
 jobs:
   packages:
     name: Package tests
@@ -26,7 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
-        run: sudo xcode-select --switch /Applications/Xcode.app
+        run: |
+          sudo xcode-select --switch /Applications/Xcode.app
+          xcodebuild -version
       - name: Test ${{ matrix.package }}
         run: swift test --package-path "${{ matrix.package }}"
 
@@ -36,12 +41,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
-        run: sudo xcode-select --switch /Applications/Xcode.app
+        run: |
+          sudo xcode-select --switch /Applications/Xcode.app
+          xcodebuild -version
       - name: Resolve packages
-        run: xcodebuild -resolvePackageDependencies -project TCAtest.xcodeproj -scheme TCAtest
+        run: >-
+          xcodebuild -resolvePackageDependencies
+          -project TCAtest.xcodeproj
+          -scheme TCAtest
+          -onlyUsePackageVersionsFromResolvedFile
       - name: Build and test main application
         run: >-
           xcodebuild test
+          -skipMacroValidation
+          -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme TCAtest
           -destination 'platform=iOS Simulator,name=iPhone 17'
@@ -51,6 +64,8 @@ jobs:
       - name: Build App Clip
         run: >-
           xcodebuild build
+          -skipMacroValidation
+          -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme MyAppClip
           -destination 'platform=iOS Simulator,name=iPhone 17'
@@ -58,6 +73,8 @@ jobs:
       - name: Static analysis
         run: >-
           xcodebuild analyze
+          -skipMacroValidation
+          -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme TCAtest
           -destination 'generic/platform=iOS Simulator'
@@ -65,6 +82,8 @@ jobs:
       - name: Archive app and embedded App Clip for iOS
         run: >-
           xcodebuild archive
+          -skipMacroValidation
+          -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme TCAtest
           -destination 'generic/platform=iOS'
@@ -84,9 +103,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
-        run: sudo xcode-select --switch /Applications/Xcode.app
+        run: |
+          sudo xcode-select --switch /Applications/Xcode.app
+          xcodebuild -version
       - name: Resolve packages
-        run: xcodebuild -resolvePackageDependencies -project TCAtest.xcodeproj -scheme TCAtest
+        run: >-
+          xcodebuild -resolvePackageDependencies
+          -project TCAtest.xcodeproj
+          -scheme TCAtest
+          -onlyUsePackageVersionsFromResolvedFile
       - name: Run sanitizer
         shell: bash
         run: |
@@ -96,6 +121,8 @@ jobs:
             SANITIZER_FLAGS="ENABLE_THREAD_SANITIZER=YES"
           fi
           xcodebuild test \
+            -skipMacroValidation \
+            -disableAutomaticPackageResolution \
             -project TCAtest.xcodeproj \
             -scheme TCAtest \
             -destination 'platform=iOS Simulator,name=iPhone 17' \
