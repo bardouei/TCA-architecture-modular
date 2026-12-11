@@ -76,6 +76,8 @@ public enum NetworkError: LocalizedError, Sendable {
         case 414: return .uriTooLong
         case 415: return .unsupportedMediaType
         case 429: return .rateLimited(retryAfter: nil)
+        case 503: return .serviceUnavailable
+        case 504: return .gatewayTimeout
         case 500...599: return .serverError(statusCode: statusCode, message: nil, data: data)
         default: return .unknown
         }

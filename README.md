@@ -4,9 +4,9 @@ This SwiftUI project contains a main application, an App Clip and eight Swift pa
 
 ## Run locally
 
-1. Install Xcode with an iOS Simulator runtime compatible with the project's deployment targets. The package manifests require Swift 6.2 or newer. The main app targets iOS 26.0 and the App Clip targets iOS 26.2.
+1. Install Xcode with an iOS Simulator runtime compatible with the project's deployment targets. The package manifests require Swift 6.2 or newer. Both app targets support iOS 26.0 and newer.
 2. Open `TCAtest.xcodeproj` and let Xcode resolve packages.
-3. Select `TCAtest` and run on an iPhone simulator. Use `MyAppClip` to build the App Clip. On-device invocation requires a signed App Clip experience. See [App Clip setup](MyAppClip/README.md).
+3. Select `TCAtest` and run on an iPhone simulator. Use `MyAppClip` to run the single-post App Clip. The installed app handles the same invocation links. See [App Clip setup](MyAppClip/README.md).
 
 The feed and App Clip use JSONPlaceholder. The catalog uses DummyJSON. The Modules demonstrations make live requests when selected. The package tests use injected clients, local fixtures and controllable clocks.
 
@@ -18,4 +18,4 @@ swift test --package-path Packages/NetworkCore
 swift test --package-path Packages/AppClipFeature
 ```
 
-[Architecture and module index](DOCUMENTATION.md) · [Test strategy and commands](TESTING.md)
+[Architecture, dependency graph and module guides](DOCUMENTATION.md) · [Test strategy and commands](TESTING.md)

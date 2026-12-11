@@ -42,4 +42,15 @@ final class EmailTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(Email.self, from: invalid))
         XCTAssertThrowsError(try Email("two words@example.com"))
     }
+
+    func testUserDecodingEnforcesTheNestedEmailInvariant() throws {
+        let valid = Data(#"{"id":"42","name":"Example","email":{"value":" NAME@EXAMPLE.COM "}}"#.utf8)
+        let user = try JSONDecoder().decode(User.self, from: valid)
+        XCTAssertEqual(user.id, "42")
+        XCTAssertEqual(user.email.value, "name@example.com")
+        XCTAssertEqual(try JSONDecoder().decode(User.self, from: JSONEncoder().encode(user)), user)
+
+        let invalid = Data(#"{"id":"42","name":"Example","email":{"value":"wrong"}}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(User.self, from: invalid))
+    }
 }

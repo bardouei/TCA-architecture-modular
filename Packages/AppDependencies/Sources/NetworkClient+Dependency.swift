@@ -5,7 +5,7 @@
 //  Created by baner on 1/3/26.
 //
 
-import ComposableArchitecture
+import Dependencies
 import NetworkCore
 
 // MARK: - DependencyKey

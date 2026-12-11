@@ -4,6 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "AppClipFeature",
+    defaultLocalization: "en",
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [.library(name: "AppClipFeature", targets: ["AppClipFeature"])],
     dependencies: [
@@ -20,13 +21,15 @@ let package = Package(
                 "AppDependencies",
                 "DomainCore",
                 "NetworkCore",
-            ]
+            ],
+            resources: [.process("Resources")]
         ),
         .testTarget(
             name: "AppClipFeatureTests",
             dependencies: [
                 "AppClipFeature",
                 "DomainCore",
+                "NetworkCore",
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
             ]
         ),

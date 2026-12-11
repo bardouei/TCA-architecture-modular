@@ -9,6 +9,7 @@ extension AppFeature {
         public struct State: Equatable {
             public var home = HomeFeature.State()
             public var catalog = CatalogFeature.State()
+            public var showcase = ModuleShowcaseFeature.State()
 
             public init() {}
         }
@@ -17,6 +18,7 @@ extension AppFeature {
         public enum Action {
             case home(HomeFeature.Action)
             case catalog(CatalogFeature.Action)
+            case showcase(ModuleShowcaseFeature.Action)
         }
 
         public var body: some ReducerOf<Self> {
@@ -25,6 +27,9 @@ extension AppFeature {
             }
             Scope(state: \.catalog, action: \.catalog) {
                 CatalogFeature()
+            }
+            Scope(state: \.showcase, action: \.showcase) {
+                ModuleShowcaseFeature()
             }
         }
     }

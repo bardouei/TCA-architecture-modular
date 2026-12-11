@@ -17,4 +17,20 @@ final class TCAtestUITests: XCTestCase {
         modules.tap()
         XCTAssertTrue(app.navigationBars["Module Showcase"].waitForExistence(timeout: 5))
     }
+
+    @MainActor
+    func testInvocationShowsRequestedPostAndCanClose() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "-app.language", "en"]
+        app.launchEnvironment["TCATEST_INVOCATION_URL"] = "https://example.com/clip?postId=12"
+        app.launch()
+
+        let title = app.staticTexts["invoked-post-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.label, "Demo post 12")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
+        XCTAssertFalse(title.exists)
+    }
 }

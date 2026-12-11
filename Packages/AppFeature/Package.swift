@@ -18,7 +18,8 @@ let package = Package(
         .package(path: "../StorageCore"),
         .package(path: "../DesignSystem"),
         .package(path: "../DomainCore"),
-        .package(path: "../AppDependencies")
+        .package(path: "../AppDependencies"),
+        .package(path: "../AppClipFeature")
     ],
     targets: [
         .target(
@@ -26,6 +27,7 @@ let package = Package(
             dependencies: [
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "AppDependencies", package: "AppDependencies"),
+                "AppClipFeature",
                 "NetworkCore",
                 "StorageCore",
                 "DesignSystem",
@@ -36,6 +38,7 @@ let package = Package(
             name: "AppFeatureTests",
             dependencies: [
                 "AppFeature",
+                "AppClipFeature",
                 "DomainCore",
                 "NetworkCore",
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture")

@@ -2,6 +2,8 @@
 
 The main and App Clip targets enable Enhanced Security, pointer authentication and the hardware-checked pointer arithmetic slice. The project uses Swift 6 for the app targets. SDK, device and signing configuration determine which protections apply at runtime.
 
+The shared Xcode workspace settings enable `iOSPackagesShouldBuildARM64e`. This lets Xcode compile iOS Swift package dependencies for the architecture required by the app targets in device archives. Simulator builds use simulator architectures. [Apple's workspace setting for Swift packages](https://developer.apple.com/documentation/browserenginekit/creating-browser-extensions-in-xcode)
+
 ## Data handling
 
 - BaseCore marks unified log message bodies private. NetworkCore redacts credential headers and URL credentials, and logs payload sizes.

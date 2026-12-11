@@ -63,5 +63,24 @@ final class UserDefaultsStoreTests: XCTestCase {
             XCTFail("Expected Boolean data to reject a numeric read")
         } catch StorageError.decoding {
         }
+
+        try await store.set(1, for: key)
+        let restoredInteger = try await store.get(Int.self, for: key)
+        XCTAssertEqual(restoredInteger, 1)
+    }
+
+    func testLegacyRawBooleanAndJSONPreferencesRemainReadable() async throws {
+        let suiteName = "UserDefaultsStoreTests.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let data = try JSONEncoder().encode(Value(name: "Legacy"))
+        defaults.set(true, forKey: "boolean")
+        defaults.set(data, forKey: "json")
+        let store = UserDefaultsStore(defaults: defaults)
+
+        let boolean = try await store.get(Bool.self, for: StorageKey("boolean"))
+        let value = try await store.get(Value.self, for: StorageKey("json"))
+        XCTAssertTrue(boolean)
+        XCTAssertEqual(value, Value(name: "Legacy"))
     }
 }

@@ -13,6 +13,7 @@ public struct CatalogFeature {
     public struct State: Equatable {
         public var products: [Product] = []
         public var searchQuery = ""
+        public var loadedQuery: String?
         public var isLoading = false
         public var failure: Failure?
         public var path = StackState<Destination.State>()
@@ -41,7 +42,10 @@ public struct CatalogFeature {
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
-            case .task, .refresh:
+            case .task:
+                guard state.loadedQuery != state.searchQuery, !state.isLoading else { return .none }
+                return .concatenate(.cancel(id: CancelID.search), loadProducts(&state))
+            case .refresh:
                 return .concatenate(.cancel(id: CancelID.search), loadProducts(&state))
             case let .searchQueryChanged(query):
                 guard query != state.searchQuery else { return .none }
@@ -65,6 +69,7 @@ public struct CatalogFeature {
                 return .merge(.cancel(id: CancelID.request), .cancel(id: CancelID.search))
             case let .response(.success(products)):
                 state.products = products
+                state.loadedQuery = state.searchQuery
                 state.isLoading = false
                 return .none
             case let .response(.failure(error)):

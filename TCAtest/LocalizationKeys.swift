@@ -13,6 +13,7 @@ enum AppLocalizationKeys {
         "Pull to refresh or try again later.",
         "Something went wrong",
         "Retry",
+        "Close",
         "Check your internet connection and try again.",
         "Check your connection and try again.",
         "The received data could not be read.",

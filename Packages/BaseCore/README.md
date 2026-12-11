@@ -97,7 +97,7 @@ Only add an extension when it is domain-independent and used by multiple modules
 
 ## Testing
 
-Tests cover severity filtering, injected destinations, lock-isolated mutation, environments, errors and extensions.
+Test lock-isolated state with concurrent mutations and check the final snapshot after all tasks finish. For logging tests, inject a `LogDestination` that records `LogRecord` values and assert severity, source metadata and whether filtered messages are evaluated. The package also checks environments, errors and extensions.
 
 ```sh
 swift test --package-path Packages/BaseCore

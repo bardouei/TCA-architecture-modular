@@ -29,6 +29,8 @@ let user = try await useCase.execute(userId: "42")
 
 `GetUserUseCaseImpl` rejects empty or whitespace-only identifiers and passes accepted identifiers through verbatim. It propagates repository failures to its caller.
 
+Decode your endpoint's DTO in the infrastructure or feature client and construct `Email` when mapping into a `User`. A failed conversion belongs to that boundary. Keep SwiftUI presentation state in the feature. Test repository errors with an in-memory implementation of `UserRepository`, and test serialization with valid and invalid nested email values.
+
 ```sh
 swift test --package-path Packages/DomainCore
 ```

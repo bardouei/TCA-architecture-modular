@@ -72,7 +72,11 @@ private struct HomeContentView: View {
             if let failure {
                 HomeErrorView(failure: failure, onRetry: onRetry)
             } else if posts.isEmpty, !isLoading {
-                HomeEmptyView()
+                ScrollView {
+                    HomeEmptyView()
+                        .frame(maxWidth: .infinity)
+                }
+                .refreshable(action: onRefresh)
             } else {
                 PostsListView(
                     posts: posts,

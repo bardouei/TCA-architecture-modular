@@ -19,9 +19,9 @@ let request = NetworkRequest(path: "/posts/1")
 let post = try await client.send(request).decode(Post.self)
 ```
 
-Pass a base URL in `NetworkConfiguration` or on an individual request. Paths are relative to the selected HTTP(S) base URL. A leading slash resolves from the origin. Pass structured query values through `queryParameters` and use `NetworkRequest.jsonRequest` for JSON bodies. Use `NetworkUseCase` for a typed decode wrapper or `executeRaw` for status and headers.
+Pass a base URL in `NetworkConfiguration` or on an individual request. Paths are relative to the selected HTTP(S) base URL. A leading slash resolves from the origin. Pass structured query values through `queryParameters` to encode search text, including literal plus signs. Use `NetworkRequest.jsonRequest` for JSON bodies. A request can override its timeout and URLSession cache policy. When either override is omitted, the builder uses the client configuration. Use `NetworkUseCase` for a typed decode wrapper or `executeRaw` for status and headers.
 
-The default response handler accepts 2xx. It maps common client statuses to `NetworkError` and exposes retry timing from `Retry-After`. The client maps URLSession errors and task cancellation. Interceptors may adapt requests, process responses and opt into bounded retries. The authentication interceptor replaces the bearer header and coordinates refreshes with its token provider. URLSession-level cache policy and the application-managed response cache are separate controls.
+The default response handler accepts 2xx. It maps common client statuses to `NetworkError` and exposes retry timing from `Retry-After`. The client maps URLSession errors and task cancellation. HTTP 503 and 504 map to `.serviceUnavailable` and `.gatewayTimeout`. Interceptors may adapt requests, process responses and opt into bounded retries. The authentication interceptor replaces the bearer header and coordinates refreshes with its token provider. URLSession-level cache policy and the application-managed response cache are separate controls.
 
 ## Choose a concurrency API
 
@@ -67,6 +67,8 @@ func transfer(
 ```
 
 Downloads validate the HTTP status before publishing a file. Existing destinations survive HTTP failures. Supply a distinct destination per simultaneous download. Progress and resume data are available with a real URLSession. The file upload sends a raw body and uses `mimeType` when the request lacks a content type. For form fields and a named file part, pass `MultipartFormData` to `uploadMultipart`. The encoded body has a 20 MiB limit.
+
+File and multipart uploads use the same request and successful-response interceptors as `send`. To prevent server-side changes from being repeated, they return a failed upload to the caller after one attempt. Choose a replay policy at the caller if your endpoint provides idempotency. Downloads take a complete URL and explicit headers in `DownloadRequest`.
 
 ## Cache public responses
 

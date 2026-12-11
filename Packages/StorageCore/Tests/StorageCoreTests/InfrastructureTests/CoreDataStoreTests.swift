@@ -7,6 +7,24 @@ final class CoreDataStoreTests: XCTestCase {
         let title: String
     }
 
+    private enum Catalog {
+        struct Item: Codable, Sendable, Equatable { let price: Int }
+    }
+
+    private enum Library {
+        struct Item: Codable, Sendable, Equatable { let title: String }
+    }
+
+    private struct EarlierDraft: StorageRecord {
+        static let storageTypeIdentifier = "example.draft"
+        let title: String
+    }
+
+    private struct RenamedDraft: StorageRecord, Equatable {
+        static let storageTypeIdentifier = "example.draft"
+        let title: String
+    }
+
     func test_saveFetchAndDeleteUsingPackagedModel() async throws {
         let stack = try await CoreDataStack(inMemory: true)
         XCTAssertEqual(stack.container.persistentStoreDescriptions.map(\.type), [NSInMemoryStoreType])
@@ -56,5 +74,56 @@ final class CoreDataStoreTests: XCTestCase {
         let reopened = try await CoreDataStore(stack: CoreDataStack(storeURL: url))
         let restored = try await reopened.fetch(Record.self, id: "persistent")
         XCTAssertEqual(restored, record)
+    }
+
+    func testQualifiedTypeSeparatesSameNamedRecordsWithTheSameID() async throws {
+        let stack = try await CoreDataStack(inMemory: true)
+        let store = CoreDataStore(stack: stack)
+        let book = Library.Item(title: "Example")
+        let listing = Catalog.Item(price: 42)
+
+        try await store.save(book, id: "shared")
+        try await store.save(listing, id: "shared")
+        let fetchedBook = try await store.fetch(Library.Item.self, id: "shared")
+        let fetchedListing = try await store.fetch(Catalog.Item.self, id: "shared")
+        XCTAssertEqual(fetchedBook, book)
+        XCTAssertEqual(fetchedListing, listing)
+
+        try await store.delete(Library.Item.self, id: "shared")
+        let remaining = try await store.fetch(Catalog.Item.self, id: "shared")
+        XCTAssertEqual(remaining, listing)
+    }
+
+    func testLegacyRecordIsMigratedOnlyAfterThePayloadMatches() async throws {
+        let stack = try await CoreDataStack(inMemory: true)
+        let context = stack.newBackgroundContext()
+        let book = Library.Item(title: "Legacy")
+        let payload = try JSONEncoder().encode(book)
+        try await context.perform {
+            let row = NSEntityDescription.insertNewObject(forEntityName: "CDRecord", into: context)
+            row.setValue("shared", forKey: "id")
+            row.setValue("Item", forKey: "type")
+            row.setValue(payload, forKey: "payload")
+            row.setValue(Date(), forKey: "updatedAt")
+            try context.save()
+        }
+        let store = CoreDataStore(stack: stack)
+
+        try await store.save(Catalog.Item(price: 10), id: "shared")
+        let restored = try await store.fetch(Library.Item.self, id: "shared")
+        XCTAssertEqual(restored, book)
+        let legacyCount = try await context.perform {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "CDRecord")
+            request.predicate = NSPredicate(format: "type == %@", "Item")
+            return try context.count(for: request)
+        }
+        XCTAssertEqual(legacyCount, 0)
+    }
+
+    func testDeclaredIdentifierRemainsStableAcrossTypeRenames() async throws {
+        let store = CoreDataStore(stack: try await CoreDataStack(inMemory: true))
+        try await store.save(EarlierDraft(title: "Saved"), id: "draft")
+        let restored = try await store.fetch(RenamedDraft.self, id: "draft")
+        XCTAssertEqual(restored, RenamedDraft(title: "Saved"))
     }
 }

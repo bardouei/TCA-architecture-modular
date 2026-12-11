@@ -11,7 +11,7 @@ import XCTest
 final class NetworkCacheTests: XCTestCase {
 
     func test_storeAndRetrieve_returnsCachedResponse() async throws {
-        let cache = NetworkCache()
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
         let request = NetworkRequest(
             method: .get,
             baseURL: URL(string: "https://example.com"),
@@ -39,8 +39,8 @@ final class NetworkCacheTests: XCTestCase {
         XCTAssertEqual(cached.response.request.path, request.path)
     }
 
-    func test_remove_deletesCachedEntry() async {
-        let cache = NetworkCache()
+    func test_remove_deletesCachedEntry() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
         let request = NetworkRequest(
             method: .get,
             baseURL: URL(string: "https://example.com"),
@@ -66,8 +66,8 @@ final class NetworkCacheTests: XCTestCase {
         XCTAssertNil(entryAfter)
     }
 
-    func test_clear_removesAllEntries() async {
-        let cache = NetworkCache()
+    func test_clear_removesAllEntries() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
 
         let r1 = NetworkRequest(
             method: .get,
@@ -102,8 +102,8 @@ final class NetworkCacheTests: XCTestCase {
         XCTAssertNil(entry2After)
     }
 
-    func test_cacheKey_changesWhenBodyChanges() async {
-        let cache = NetworkCache()
+    func test_cacheKey_changesWhenBodyChanges() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
         let baseURL = URL(string: "https://example.com")!
 
         let r1 = NetworkRequest(

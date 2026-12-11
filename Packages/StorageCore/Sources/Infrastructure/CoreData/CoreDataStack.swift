@@ -49,8 +49,10 @@ public final class CoreDataStack: @unchecked Sendable {
         }
 
         let viewContext = container.viewContext
-        viewContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
-        viewContext.automaticallyMergesChangesFromParent = true
+        await viewContext.perform {
+            viewContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
+            viewContext.automaticallyMergesChangesFromParent = true
+        }
     }
 
     public func newBackgroundContext() -> NSManagedObjectContext {

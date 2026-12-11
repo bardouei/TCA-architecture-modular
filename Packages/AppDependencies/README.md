@@ -1,6 +1,6 @@
 # AppDependencies
 
-This package connects NetworkCore and StorageCore to TCA dependency values. Feature code can receive a shared transport or cache and expose a narrower endpoint client beside its consumer.
+This package registers the NetworkCore and StorageCore adapters with the Dependencies library. TCA features can use the same dependency keys. Feature code can receive a shared transport or cache and expose a narrower endpoint client beside its consumer.
 
 | Dependency | Live | Test default |
 |---|---|---|
@@ -22,16 +22,25 @@ struct FeedFeature {
     @ObservableState
     struct State: Equatable {}
 
-    enum Action { case refresh }
+    enum Action {
+        case refresh
+        case refreshFinished(TaskResult<Int>)
+    }
 
     var body: some ReducerOf<Self> {
         Reduce { _, action in
             switch action {
             case .refresh:
-                return .run { [networkClient, cache] _ in
-                    let response = try await networkClient.send(NetworkRequest(path: "/posts"))
-                    try await cache.save("feed", response.data)
+                return .run { [networkClient, cache] send in
+                    await send(.refreshFinished(TaskResult {
+                        let response = try await networkClient.send(NetworkRequest(path: "/posts"))
+                        try await cache.save("feed", response.data)
+                        return response.data.count
+                    }))
                 }
+            case .refreshFinished:
+                // Update screen state from the result in a real feature.
+                return .none
             }
         }
     }

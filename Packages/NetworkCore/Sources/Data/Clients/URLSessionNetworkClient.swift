@@ -76,10 +76,7 @@ public actor URLSessionNetworkClient {
 
             while true {
                 try Task.checkCancellation()
-                var adaptedRequest = request
-                for interceptor in interceptors {
-                    adaptedRequest = try await interceptor.adapt(adaptedRequest)
-                }
+                let adaptedRequest = try await adapt(request)
 
                 let urlRequest = try await requestBuilder.build(from: adaptedRequest)
                 try Task.checkCancellation()
@@ -97,13 +94,7 @@ public actor URLSessionNetworkClient {
 
                     logger?.logResponseReceived(networkResponse)
 
-                    var finalResponse = networkResponse
-                    for interceptor in interceptors {
-                        finalResponse = try await interceptor.handle(
-                            response: finalResponse,
-                            request: adaptedRequest
-                        )
-                    }
+                    let finalResponse = try await intercept(networkResponse, request: adaptedRequest)
 
                     try Task.checkCancellation()
                     logger?.logRequestCompleted(requestId, with: nil)
@@ -238,7 +229,11 @@ public actor URLSessionNetworkClient {
         logger?.logUploadStarted(request)
         do {
             try Task.checkCancellation()
-            let urlRequest = try await makeFileUploadRequest(request)
+            let adaptedRequest = try await adapt(request.request)
+            var urlRequest = try await requestBuilder.build(from: adaptedRequest)
+            if urlRequest.value(forHTTPHeaderField: "Content-Type") == nil {
+                urlRequest.setValue(request.mimeType, forHTTPHeaderField: "Content-Type")
+            }
             try Task.checkCancellation()
 
             var stagedProgress: Int64?
@@ -271,7 +266,8 @@ public actor URLSessionNetworkClient {
             }
 
             try Task.checkCancellation()
-            let result = try await responseHandler.handle(data: data, response: response, request: request.request)
+            let parsed = try await responseHandler.handle(data: data, response: response, request: adaptedRequest)
+            let result = try await intercept(parsed, request: adaptedRequest)
             try Task.checkCancellation()
             if let progressHandler, let bytes = stagedProgress {
                 progressHandler(UploadProgress(
@@ -289,14 +285,6 @@ public actor URLSessionNetworkClient {
         }
     }
 
-    private func makeFileUploadRequest(_ request: UploadRequest) async throws -> URLRequest {
-        var urlRequest = try await requestBuilder.build(from: request.request)
-        if urlRequest.value(forHTTPHeaderField: "Content-Type") == nil {
-            urlRequest.setValue(request.mimeType, forHTTPHeaderField: "Content-Type")
-        }
-        return urlRequest
-    }
-
     // MARK: - Multipart Upload
     
     public func uploadMultipart(
@@ -305,11 +293,13 @@ public actor URLSessionNetworkClient {
     ) async throws -> NetworkResponse {
         do {
             try Task.checkCancellation()
-            let urlRequest = try await requestBuilder.buildMultipart(from: request, multipartData: multipartData)
+            let adaptedRequest = try await adapt(request)
+            let urlRequest = try await requestBuilder.buildMultipart(from: adaptedRequest, multipartData: multipartData)
             try Task.checkCancellation()
             let (data, response) = try await session.data(for: urlRequest)
             try Task.checkCancellation()
-            let result = try await responseHandler.handle(data: data, response: response, request: request)
+            let parsed = try await responseHandler.handle(data: data, response: response, request: adaptedRequest)
+            let result = try await intercept(parsed, request: adaptedRequest)
             try Task.checkCancellation()
             return result
         } catch {
@@ -318,6 +308,22 @@ public actor URLSessionNetworkClient {
     }
     
     // MARK: - Error Mapping
+
+    private func adapt(_ request: NetworkRequest) async throws -> NetworkRequest {
+        var adapted = request
+        for interceptor in interceptors {
+            adapted = try await interceptor.adapt(adapted)
+        }
+        return adapted
+    }
+
+    private func intercept(_ response: NetworkResponse, request: NetworkRequest) async throws -> NetworkResponse {
+        var result = response
+        for interceptor in interceptors {
+            result = try await interceptor.handle(response: result, request: request)
+        }
+        return result
+    }
     
     private func mapError(_ error: Error) -> NetworkError {
         if Task.isCancelled || error is CancellationError { return .cancelled }

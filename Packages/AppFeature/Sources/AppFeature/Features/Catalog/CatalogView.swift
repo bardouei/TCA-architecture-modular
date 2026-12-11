@@ -17,6 +17,8 @@ public struct CatalogView: View {
                     } actions: {
                         Button("Retry") { store.send(.refresh) }
                     }
+                } else if store.loadedQuery != store.searchQuery {
+                    DSLoadingView()
                 } else if store.products.isEmpty && !store.isLoading {
                     ScrollView {
                         DSEmptyStateView(
@@ -36,14 +38,15 @@ public struct CatalogView: View {
                     }.refreshable { await store.send(.refresh).finish() }
                 }
             }
-            .overlay { if store.isLoading { DSLoadingView() } }
+            .overlay {
+                if store.isLoading && store.loadedQuery == store.searchQuery { DSLoadingView() }
+            }
             .navigationTitle("Explore")
             .searchable(text: Binding(
                 get: { store.searchQuery },
                 set: { store.send(.searchQueryChanged($0)) }
             ), prompt: "Search products")
             .task {
-                guard store.products.isEmpty else { return }
                 await store.send(.task).finish()
             }
             .onDisappear { store.send(.cancelLoading) }

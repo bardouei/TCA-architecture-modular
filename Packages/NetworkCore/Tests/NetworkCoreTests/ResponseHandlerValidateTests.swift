@@ -67,6 +67,21 @@ final class ResponseHandlerValidateTests: XCTestCase {
         XCTAssertNil(invalid.retryAfter)
     }
 
+    func testTemporaryServerStatusesHaveDedicatedErrors() {
+        let handler = DefaultResponseHandler()
+        let request = NetworkRequest(path: "/")
+        for status in [503, 504] {
+            let response = NetworkResponse(request: request, statusCode: status, data: Data(), headers: [:])
+            XCTAssertThrowsError(try handler.validate(response)) { error in
+                switch (status, error as? NetworkError) {
+                case (503, .serviceUnavailable), (504, .gatewayTimeout):
+                    break
+                default:
+                    XCTFail("Unexpected mapping for \(status): \(error)")
+                }
+            }
+        }
+    }
 }
 
 extension XCTestCase {

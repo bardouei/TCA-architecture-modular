@@ -10,9 +10,13 @@ import XCTest
 
 final class DownloadMockSession: URLSessionProtocol, @unchecked Sendable {
 
-    var tempFileURL: URL = FileManager.default.temporaryDirectory.appendingPathComponent("temp.bin")
+    let tempFileURL: URL
     var response: URLResponse =
         HTTPURLResponse(url: URL(string: "https://example.com")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+
+    init(tempFileURL: URL) {
+        self.tempFileURL = tempFileURL
+    }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         fatalError("Not used")
@@ -31,7 +35,8 @@ final class DownloadMockSession: URLSessionProtocol, @unchecked Sendable {
 final class DownloadTests: XCTestCase {
 
     func test_download_movesFileToDestination() async throws {
-        let session = DownloadMockSession()
+        let directory = try makeTemporaryDirectory()
+        let session = DownloadMockSession(tempFileURL: directory.appendingPathComponent("source.bin"))
 
         let client = URLSessionNetworkClient(
             configuration: .init(baseURL: URL(string: "https://example.com")!),
@@ -42,7 +47,7 @@ final class DownloadTests: XCTestCase {
             logger: nil
         )
 
-        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("final.bin")
+        let dest = directory.appendingPathComponent("final.bin")
 
         let req = DownloadRequest(url: URL(string:"https://example.com/file")!, destinationURL: dest)
 
@@ -56,7 +61,8 @@ final class DownloadTests: XCTestCase {
     }
 
     func test_download_replacesExistingFile() async throws {
-        let session = DownloadMockSession()
+        let directory = try makeTemporaryDirectory()
+        let session = DownloadMockSession(tempFileURL: directory.appendingPathComponent("source.bin"))
 
         let client = URLSessionNetworkClient(
             configuration: .init(baseURL: URL(string: "https://example.com")!),
@@ -67,7 +73,7 @@ final class DownloadTests: XCTestCase {
             logger: nil
         )
 
-        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("replace.bin")
+        let dest = directory.appendingPathComponent("replace.bin")
 
         try "OLD".data(using: .utf8)!.write(to: dest)
 

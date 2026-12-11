@@ -1,0 +1,116 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Check your internet connection and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Prüfe deine Internetverbindung und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Invalid Post Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungültiger Beitragslink"
+          }
+        }
+      }
+    },
+    "Loading…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laden …"
+          }
+        }
+      }
+    },
+    "Open Sample Post" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beispielbeitrag öffnen"
+          }
+        }
+      }
+    },
+    "Post Not Found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beitrag nicht gefunden"
+          }
+        }
+      }
+    },
+    "Retry" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "The post data could not be read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Beitragsdaten konnten nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "This link does not identify a post." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Link verweist auf keinen Beitrag."
+          }
+        }
+      }
+    },
+    "This post is no longer available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Beitrag ist nicht mehr verfügbar."
+          }
+        }
+      }
+    },
+    "This post is temporarily unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieser Beitrag ist vorübergehend nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Unable to Load Post" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beitrag konnte nicht geladen werden"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.3"
+}

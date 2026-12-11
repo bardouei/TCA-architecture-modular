@@ -36,7 +36,7 @@ public struct DSButton: View {
     }
 
     public var body: some View {
-        Button(action: action) {
+        Button(role: style == .destructive ? .destructive : nil, action: action) {
             HStack(spacing: DSSpacing.sm) {
                 if isLoading {
                     ProgressView()
@@ -53,6 +53,7 @@ public struct DSButton: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, DSSpacing.md)
                 .padding(.vertical, DSSpacing.sm + 4)
+                .frame(minHeight: 44)
                 .background(backgroundColor)
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.md))
         }

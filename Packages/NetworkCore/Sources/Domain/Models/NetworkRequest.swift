@@ -15,9 +15,11 @@ public struct NetworkRequest: Sendable, Equatable, Hashable {
     public let headers: [HTTPHeader]
     public let queryParameters: [String: String]?
     public let body: Data?
-    public let timeoutInterval: TimeInterval
-    public let cachePolicy: URLRequest.CachePolicy
+    public var timeoutInterval: TimeInterval { timeoutOverride ?? 30 }
+    public var cachePolicy: URLRequest.CachePolicy { cachePolicyOverride ?? .useProtocolCachePolicy }
     public let id: UUID
+    let timeoutOverride: TimeInterval?
+    let cachePolicyOverride: URLRequest.CachePolicy?
 
     public init(
         method: HTTPMethod = .get,
@@ -26,8 +28,8 @@ public struct NetworkRequest: Sendable, Equatable, Hashable {
         headers: [HTTPHeader] = [],
         queryParameters: [String: String]? = nil,
         body: Data? = nil,
-        timeoutInterval: TimeInterval = 30,
-        cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy,
+        timeoutInterval: TimeInterval? = nil,
+        cachePolicy: URLRequest.CachePolicy? = nil,
         id: UUID = UUID()
     ) {
         self.method = method
@@ -36,8 +38,8 @@ public struct NetworkRequest: Sendable, Equatable, Hashable {
         self.headers = headers
         self.queryParameters = queryParameters
         self.body = body
-        self.timeoutInterval = timeoutInterval
-        self.cachePolicy = cachePolicy
+        self.timeoutOverride = timeoutInterval
+        self.cachePolicyOverride = cachePolicy
         self.id = id
     }
 
@@ -49,8 +51,8 @@ public struct NetworkRequest: Sendable, Equatable, Hashable {
                lhs.headers == rhs.headers &&
                lhs.queryParameters == rhs.queryParameters &&
                lhs.body == rhs.body &&
-               lhs.timeoutInterval == rhs.timeoutInterval &&
-               lhs.cachePolicy == rhs.cachePolicy
+               lhs.timeoutOverride == rhs.timeoutOverride &&
+               lhs.cachePolicyOverride == rhs.cachePolicyOverride
     }
 
     // MARK: - Hashable
@@ -65,8 +67,8 @@ public struct NetworkRequest: Sendable, Equatable, Hashable {
             hasher.combine(body)
         }
 
-        hasher.combine(timeoutInterval)
-        hasher.combine(cachePolicy.rawValue)
+        hasher.combine(timeoutOverride)
+        hasher.combine(cachePolicyOverride)
     }
 }
 
@@ -80,7 +82,7 @@ extension NetworkRequest {
         queryParameters: [String: String]? = nil,
         body: Encodable? = nil,
         encoder: JSONEncoder = JSONEncoder(),
-        timeoutInterval: TimeInterval = 30
+        timeoutInterval: TimeInterval? = nil
     ) throws -> NetworkRequest {
 
         var allHeaders = headers

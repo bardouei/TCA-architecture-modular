@@ -12,10 +12,39 @@ The two applications own SwiftUI entry points, assets, target settings and signi
 | [StorageCore](Packages/StorageCore/README.md) | Preferences, Keychain, file cache and Core Data | — |
 | [DesignSystem](Packages/DesignSystem/README.md) | SwiftUI tokens, components and layout | — |
 | [AppDependencies](Packages/AppDependencies/README.md) | Wiring for network and cache clients in TCA | NetworkCore, StorageCore |
-| [AppFeature](Packages/AppFeature/README.md) | Splash, Home, Catalog, settings and Modules showcase | AppDependencies, DesignSystem, DomainCore, NetworkCore, StorageCore |
-| [AppClipFeature](Packages/AppClipFeature/README.md) | Invocation parsing and single-post reducer | AppDependencies, DomainCore, NetworkCore |
+| [AppFeature](Packages/AppFeature/README.md) | Splash, Home, Catalog, settings, Modules showcase and post presentation | AppClipFeature, AppDependencies, DesignSystem, DomainCore, NetworkCore, StorageCore |
+| [AppClipFeature](Packages/AppClipFeature/README.md) | Invocation parsing, single-post reducer and shared post screen | AppDependencies, DomainCore, NetworkCore |
 
-`TCAtest` builds and embeds `MyAppClip`. Each application depends on its own feature package. AppDependencies and the feature packages depend on The Composable Architecture or its dependency libraries.
+`TCAtest` builds and embeds `MyAppClip`. The app root owns tabs and sheet presentation. The clip host imports the reusable single-post package directly. Both hosts render the same single-post view and use the same client. AppDependencies uses the Dependencies library to register shared adapters.
+
+## Dependency graph
+
+Arrows point from the consumer to its dependency. The module index lists the internal edges. App features also use TCA.
+
+```mermaid
+flowchart TD
+    App[TCAtest] --> AppFeature
+    Clip[MyAppClip] --> AppClipFeature
+    App -. embeds .-> Clip
+    AppFeature --> AppClipFeature
+    AppFeature --> AppDependencies
+    AppFeature --> DomainCore
+    AppFeature --> DesignSystem
+    AppFeature --> NetworkCore
+    AppFeature --> StorageCore
+    AppClipFeature --> AppDependencies
+    AppClipFeature --> DomainCore
+    AppClipFeature --> NetworkCore
+    AppDependencies --> NetworkCore
+    AppDependencies --> StorageCore
+    NetworkCore --> BaseCore
+```
+
+## Use a module in another target
+
+In Xcode, add the local package from `Packages/<Module>` and link the product with the matching name. For another local Swift package, declare a path dependency in its manifest and add the product to the consuming target. For example, a sibling package can use `.package(path: "../NetworkCore")` and `.product(name: "NetworkCore", package: "NetworkCore")`. Import the module where you use it.
+
+Each module guide includes an API example and its test command. Start with the smallest dependency that provides what the target needs. Add dependency registration in AppDependencies for a shared capability and keep endpoint-specific clients beside their owning feature.
 
 ## Request flow
 
@@ -28,8 +57,8 @@ The two applications own SwiftUI entry points, assets, target settings and signi
 
 1. Decide which values express domain rules and place them in DomainCore. Keep endpoint DTOs and UI state with their owning client or feature.
 2. Use NetworkCore or StorageCore for I/O and expose a narrow feature client. Add a shared adapter to AppDependencies when multiple features use the same contract.
-3. Implement state, actions and navigation in the owning reducer. Compose app screens in `AppFeature.MainFeature`.
+3. Implement state, actions and navigation in the owning reducer. Scope tab reducers in `AppFeature.MainFeature`. Keep transient presentation such as the invoked post at the app root.
 4. Add success, error and cancellation coverage with `TestStore`. Inject a clock for timing behavior.
-5. Use DesignSystem tokens and components in the view. Register main-app strings in `TCAtest/LocalizationKeys.swift` and `TCAtest/Localizable.xcstrings`. App Clip strings live in its own catalog.
+5. Use DesignSystem tokens and components in the view. Register main-app strings in `TCAtest/LocalizationKeys.swift` and `TCAtest/Localizable.xcstrings`. Shared post strings live in AppClipFeature’s package catalog. Clip-only controls use the MyAppClip catalog.
 
 See [Testing](TESTING.md) for executable checks and [App Clip](MyAppClip/README.md) for host and signing requirements.

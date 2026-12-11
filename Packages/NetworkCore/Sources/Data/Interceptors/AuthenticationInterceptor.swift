@@ -30,8 +30,8 @@ public actor AuthenticationInterceptor: RequestInterceptorProtocol {
             headers: headers,
             queryParameters: request.queryParameters,
             body: request.body,
-            timeoutInterval: request.timeoutInterval,
-            cachePolicy: request.cachePolicy,
+            timeoutInterval: request.timeoutOverride,
+            cachePolicy: request.cachePolicyOverride,
             id: request.id
         )
     }

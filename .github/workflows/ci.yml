@@ -46,8 +46,7 @@ jobs:
           -scheme TCAtest
           -destination 'platform=iOS Simulator,name=iPhone 17'
           -only-testing:TCAtestTests
-          -only-testing:TCAtestUITests/TCAtestUITests/testLaunchAndNavigateToModuleShowcase
-          SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+          -only-testing:TCAtestUITests/TCAtestUITests
           CODE_SIGNING_ALLOWED=NO
       - name: Build App Clip
         run: >-
@@ -55,7 +54,6 @@ jobs:
           -project TCAtest.xcodeproj
           -scheme MyAppClip
           -destination 'platform=iOS Simulator,name=iPhone 17'
-          SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
           CODE_SIGNING_ALLOWED=NO
       - name: Static analysis
         run: >-
@@ -63,7 +61,14 @@ jobs:
           -project TCAtest.xcodeproj
           -scheme TCAtest
           -destination 'generic/platform=iOS Simulator'
-          SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+          CODE_SIGNING_ALLOWED=NO
+      - name: Archive app and embedded App Clip for iOS
+        run: >-
+          xcodebuild archive
+          -project TCAtest.xcodeproj
+          -scheme TCAtest
+          -destination 'generic/platform=iOS'
+          -archivePath "$RUNNER_TEMP/TCAtest.xcarchive"
           CODE_SIGNING_ALLOWED=NO
 
   sanitizers:

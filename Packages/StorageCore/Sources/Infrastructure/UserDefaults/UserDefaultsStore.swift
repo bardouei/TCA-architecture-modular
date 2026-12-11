@@ -10,6 +10,7 @@ import Foundation
 
 public actor UserDefaultsStore: KeyValueStore {
 
+    private static let booleanKey = "StorageCore.boolean.v1"
     private let defaults: UserDefaults
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -25,7 +26,9 @@ public actor UserDefaultsStore: KeyValueStore {
 
         switch value {
         case let string as String: defaults.set(string, forKey: key.rawValue)
-        case let boolean as Bool: defaults.set(boolean, forKey: key.rawValue)
+        case let boolean as Bool:
+            // UserDefaults can treat a raw Boolean and an equal NSNumber as the same value.
+            defaults.set([Self.booleanKey: boolean], forKey: key.rawValue)
         case let integer as Int: defaults.set(integer, forKey: key.rawValue)
         case let double as Double: defaults.set(double, forKey: key.rawValue)
         default:
@@ -43,6 +46,14 @@ public actor UserDefaultsStore: KeyValueStore {
     ) async throws -> T {
         guard let storedValue = defaults.object(forKey: key.rawValue) else {
             throw StorageError.notFound
+        }
+
+        if let dictionary = storedValue as? [String: Any],
+           let boolean = dictionary[Self.booleanKey] {
+            guard T.self == Bool.self, let value = boolean as? T else {
+                throw StorageError.decoding
+            }
+            return value
         }
 
         if T.self == String.self, let string = storedValue as? T {

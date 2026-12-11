@@ -16,7 +16,8 @@ let package = Package(
         .target(
             name: "StorageCore",
             resources: [
-                .process("Infrastructure/CoreData/CoreDataModel.xcdatamodeld")
+                .process("Infrastructure/CoreData/CoreDataModel.xcdatamodeld"),
+                .copy("Infrastructure/UserDefaults/PrivacyInfo.xcprivacy")
             ]
         ),
         .testTarget(

@@ -41,6 +41,8 @@ public actor RequestBuilder: RequestBuilderProtocol {
             components.queryItems = queryParameters
                 .sorted { $0.key < $1.key }
                 .map { URLQueryItem(name: $0.key, value: $0.value) }
+            components.percentEncodedQuery = components.percentEncodedQuery?
+                .replacingOccurrences(of: "+", with: "%2B")
         }
 
         guard let url = components.url else {
@@ -49,8 +51,8 @@ public actor RequestBuilder: RequestBuilderProtocol {
 
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = request.method.rawValue
-        urlRequest.timeoutInterval = request.timeoutInterval
-        urlRequest.cachePolicy = request.cachePolicy
+        urlRequest.timeoutInterval = request.timeoutOverride ?? configuration?.timeoutInterval ?? request.timeoutInterval
+        urlRequest.cachePolicy = request.cachePolicyOverride ?? configuration?.cachePolicy ?? request.cachePolicy
 
         request.headers.forEach {
             urlRequest.addValue($0.value, forHTTPHeaderField: $0.name)

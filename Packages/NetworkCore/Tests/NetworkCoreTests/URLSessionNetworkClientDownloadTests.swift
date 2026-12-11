@@ -10,7 +10,7 @@ import XCTest
 
 // Mock Session for download testing
 final class MockDownloadSession: URLSessionProtocol, @unchecked Sendable {
-    var fileURLToReturn: URL = FileManager.default.temporaryDirectory.appendingPathComponent("tmpfile")
+    var fileURLToReturn: URL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var responseToReturn: URLResponse =
         HTTPURLResponse(url: URL(string: "https://example.com")!,
                         statusCode: 200,
@@ -39,7 +39,7 @@ final class NetworkClientDownloadTests: XCTestCase {
         let mock = MockDownloadSession()
 
         // Create temporary file
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("source_test")
+        let temp = try makeTemporaryDirectory().appendingPathComponent("source_test")
         try "hello".data(using: .utf8)!.write(to: temp)
         mock.fileURLToReturn = temp
 
@@ -55,7 +55,7 @@ final class NetworkClientDownloadTests: XCTestCase {
             logger: nil
         )
 
-        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("final_file")
+        let destination = try makeTemporaryDirectory().appendingPathComponent("final_file")
 
         let req = DownloadRequest(
             url: URL(string:"https://example.com/test")!,
@@ -71,7 +71,7 @@ final class NetworkClientDownloadTests: XCTestCase {
         XCTAssertEqual(res.localURL, destination)
     }
 
-    func test_download_throwsMappedError() async {
+    func test_download_throwsMappedError() async throws {
         let mock = MockDownloadSession()
         mock.errorToThrow = URLError(.timedOut)
 
@@ -86,7 +86,7 @@ final class NetworkClientDownloadTests: XCTestCase {
 
         let req = DownloadRequest(
             url: URL(string:"https://example.com")!,
-            destinationURL: FileManager.default.temporaryDirectory.appendingPathComponent("x")
+            destinationURL: try makeTemporaryDirectory().appendingPathComponent("x")
         )
         
         do {

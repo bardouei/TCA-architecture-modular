@@ -55,7 +55,7 @@ final class NetworkClientUploadTests: XCTestCase {
             logger: nil
         )
 
-        let tmpFile = FileManager.default.temporaryDirectory.appendingPathComponent("u_test")
+        let tmpFile = try makeTemporaryDirectory().appendingPathComponent("u_test")
         try Data("12345".utf8).write(to: tmpFile)
         
         let uploadReq = UploadRequest(
@@ -92,7 +92,7 @@ final class NetworkClientUploadTests: XCTestCase {
             logger: nil
         )
 
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("progress")
+        let file = try makeTemporaryDirectory().appendingPathComponent("progress")
         try Data(repeating: 1, count: 1000).write(to: file)
 
         let counter = LockedCounter()

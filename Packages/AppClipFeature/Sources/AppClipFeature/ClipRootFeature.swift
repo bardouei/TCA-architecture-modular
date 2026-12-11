@@ -34,6 +34,8 @@ public extension DependencyValues {
 @Reducer
 public struct ClipRootFeature {
     public enum Failure: Equatable, Sendable {
+        case invalidLink
+        case notFound
         case connection
         case invalidData
         case unavailable
@@ -62,6 +64,7 @@ public struct ClipRootFeature {
     public enum Action: Equatable, Sendable {
         case task
         case retryTapped
+        case openSampleTapped
         case invocationURLReceived(URL)
         case cancelLoading
         case postResponse(TaskResult<EntityPost>)
@@ -75,14 +78,34 @@ public struct ClipRootFeature {
 
     public init() {}
 
+    public static let samplePostID = 2
+
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
-            case .task, .retryTapped:
+            case .task:
+                guard state.post == nil, state.failure == nil, !state.isLoading else { return .none }
+                return loadPost(&state)
+
+            case .retryTapped:
+                guard !state.isLoading, state.failure != .invalidLink, state.failure != .notFound else {
+                    return .none
+                }
+                return loadPost(&state)
+
+            case .openSampleTapped:
+                state.postId = Self.samplePostID
+                state.post = nil
                 return loadPost(&state)
 
             case let .invocationURLReceived(url):
-                guard let postId = AppClipInvocation.postID(from: url), postId != state.postId else {
+                guard let postId = AppClipInvocation.postID(from: url) else {
+                    state.post = nil
+                    state.isLoading = false
+                    state.failure = .invalidLink
+                    return .cancel(id: CancelID.loadPost)
+                }
+                if postId == state.postId, state.post != nil || state.isLoading {
                     return .none
                 }
                 state.postId = postId
@@ -107,8 +130,12 @@ public struct ClipRootFeature {
                 state.isLoading = false
                 if error is DecodingError {
                     state.failure = .invalidData
-                } else if let networkError = error as? NetworkError, networkError.isConnectionError {
-                    state.failure = .connection
+                } else if let networkError = error as? NetworkError {
+                    switch networkError {
+                    case .notFound, .gone: state.failure = .notFound
+                    case .cancelled: state.failure = nil
+                    default: state.failure = networkError.isConnectionError ? .connection : .unavailable
+                    }
                 } else {
                     state.failure = .unavailable
                 }
@@ -132,15 +159,21 @@ public struct ClipRootFeature {
 
 public enum AppClipInvocation {
     public static func postID(from url: URL) -> Int? {
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return nil
-        }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil else { return nil }
+        let path = components.path.split(separator: "/")
+        let isPostPath = path.count == 2 && path[0] == "posts"
+        let isClipPath = path.count == 1 && path[0] == "clip"
+        guard isPostPath || isClipPath else { return nil }
+
         let identifiers = (components.queryItems ?? []).filter { $0.name == "postId" || $0.name == "id" }
         if !identifiers.isEmpty {
             guard identifiers.count == 1 else { return nil }
             return positiveID(identifiers[0].value)
         }
-        return positiveID(url.pathComponents.last)
+        return isPostPath ? positiveID(String(path[1])) : nil
     }
 
     private static func positiveID(_ value: String?) -> Int? {

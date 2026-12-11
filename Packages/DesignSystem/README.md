@@ -41,7 +41,7 @@ struct AccountCard: View {
 }
 ```
 
-Pass localized resources for authored copy and `DSBadge(verbatim:)` for display values from the server or user. A loading button disables repeated activation and exposes a loading value to accessibility. Check new screens at larger Dynamic Type sizes and in both color schemes. Use the Modules showcase to exercise component variants in the app.
+Pass localized resources for authored copy and `DSBadge(verbatim:)` for display values from the server or user. Buttons provide a minimum 44-point hit area. Use the destructive style for an action that removes data. A loading button disables repeated activation and exposes a loading value to accessibility. Check new screens at larger Dynamic Type sizes and in both color schemes. Use the Modules showcase to exercise component variants in the app. Tests also render a representative component group with an accessibility text size in dark mode.
 
 ```sh
 swift test --package-path Packages/DesignSystem

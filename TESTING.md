@@ -1,46 +1,46 @@
 # Testing
 
-## Local commands
-
-Run these commands from the repository root with Xcode selected.
+Run commands from the repository root with Xcode selected. The package script runs all eight test roots, continues after a failed suite and returns a nonzero exit status if any suite fails. It forwards SwiftPM arguments.
 
 ```sh
-./Scripts/test-all-packages.sh
-swift test --package-path Packages/AppFeature
+./Scripts/test-all-packages.sh --jobs 4
+swift test --package-path Packages/StorageCore --filter CoreDataStoreTests
 swift test --package-path Packages/AppClipFeature
 ```
 
-The script runs all eight packages, reports every failed package and returns a nonzero exit status if any suite fails. It forwards SwiftPM flags such as `--jobs 4`.
-
-Run the application tests on an available simulator. Use `xcrun simctl list devices available` to choose a destination.
+Use `xcrun simctl list devices available` to select a simulator. The main app tests cover launch, the Modules tab and presentation of an invoked post. The App Clip scheme verifies the embedded host can build independently.
 
 ```sh
 xcodebuild test -project TCAtest.xcodeproj -scheme TCAtest \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
-  -only-testing:TCAtestTests \
-  -only-testing:TCAtestUITests/TCAtestUITests/testLaunchAndNavigateToModuleShowcase
+  -only-testing:TCAtestTests -only-testing:TCAtestUITests/TCAtestUITests \
+  CODE_SIGNING_ALLOWED=NO
 
 xcodebuild build -project TCAtest.xcodeproj -scheme MyAppClip \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+
+xcodebuild archive -project TCAtest.xcodeproj -scheme TCAtest \
+  -destination 'generic/platform=iOS' -archivePath /tmp/TCAtest.xcarchive \
+  CODE_SIGNING_ALLOWED=NO
 ```
 
-## Coverage and isolation
+## Fixtures and coverage
 
-| Layer | What to exercise | Fixture |
+| Module | Exercise | Fixture |
 |---|---|---|
-| Base and domain | Value validation, serialization and repository error propagation | In-memory values and mock repositories |
-| Network | HTTP mapping, retry budgets, request identity, cancellation, priority and FIFO scheduling, and transfer files | Injected sessions, gated tasks and temporary files |
-| Storage | Primitive types, preference and token use cases, cache cleanup, Core Data upserts and reopening SQLite stores | Unique UserDefaults suites, injected secure stores and temporary SQLite files |
-| App dependencies | Adapters and dependency overrides | Temporary disk directory and test dependency context |
-| Main feature and App Clip | Loading, errors, navigation, debounce cancellation, refresh, superseded invocations and response identity | TCA `TestStore`, injected clients and `TestClock` |
-| Main application | App composition and navigation to the Modules tab | `--ui-testing` with deterministic clients |
+| BaseCore | Concurrent mutations, logging thresholds and lazy messages | Lock-isolated counters and an in-memory log destination |
+| DomainCore | Entity serialization, email validation and repository failures | JSON fixtures and a mock repository |
+| NetworkCore | HTTP mapping, escaping, request policy, retries, priority, authenticated uploads and cancellation | Injected sessions, gated tasks and temporary files |
+| StorageCore | Legacy preferences, typed replacement, cache cleanup, record isolation and SQLite reopening | Unique UserDefaults suites, injected secure stores and temporary Core Data stores |
+| DesignSystem | Tokens and rendering at an accessibility text size | SwiftUI ImageRenderer |
+| AppDependencies | Cache adapters and dependency override scope | Temporary cache directory and local dependency contexts |
+| AppFeature | Reducer scoping, view reentry, search debounce, showcase cancellation and installed-app invocation | TCA TestStore, injected endpoint clients and TestClock |
+| AppClipFeature | URL parsing, duplicate and superseded invocations, missing posts, retries and response identity | TCA TestStore and injected post client |
 
-App Clip reducer tests run in SwiftPM. Test invocation from an actual App Clip experience separately on a signed device. The public demo endpoints are used for manual checks.
+Unit and UI tests exercise deterministic fixtures. Use the Modules tab for live demo checks. The signed experience, domain association and StoreKit overlay require an iPhone and the configuration described in the [App Clip guide](MyAppClip/README.md).
 
-## Dependencies and CI
+## Reproduce CI problems
 
-The manifests pin TCA 1.26.2, swift-dependencies 1.17.1 and xctest-dynamic-overlay 1.13.0. Xcode uses its workspace lockfile. Independent SwiftPM test roots resolve within their manifests and may select different transitive versions. When debugging a discrepancy, record the SDK, Swift version and resolved pins.
+CI runs the package matrix, simulator tests, App Clip build, static analysis and an unsigned device archive. Scheduled jobs also run the main app unit tests with Address Sanitizer and Thread Sanitizer. Project app and test targets treat Swift warnings as errors. Third-party packages use their own compiler flags.
 
-CI runs the package matrix, application tests, App Clip build and static analysis on macOS. Scheduled jobs run the main app tests with Address Sanitizer and Thread Sanitizer.
-
-On Xcode 27.2 with Swift 6.4.2, the iOS package build can fail in the transitive `swift-perception` dependency with an unavailable `Bindable` conformance. The SwiftPM macOS suites and the iOS application builds are separate checks. Record the first compiler error and resolved version when evaluating an Xcode upgrade.
+Xcode uses the checked-in workspace lockfile. Standalone SwiftPM test roots use their own resolution and can select different transitive versions. When comparing environments, record the toolchain, SDK, package pins and first failing diagnostic.

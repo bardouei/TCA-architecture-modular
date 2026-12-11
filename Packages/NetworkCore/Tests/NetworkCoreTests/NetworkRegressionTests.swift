@@ -32,8 +32,8 @@ final class NetworkRegressionTests: XCTestCase {
         XCTAssertNil(privateResponse)
     }
 
-    func testCacheKeysDoNotCollideAcrossQueryShapes() async {
-        let cache = NetworkCache()
+    func testCacheKeysDoNotCollideAcrossQueryShapes() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
         let combined = NetworkRequest(path: "/feed", queryParameters: ["a": "x&b=y"])
         let separate = NetworkRequest(path: "/feed", queryParameters: ["a": "x", "b": "y"])
         await cache.store(
@@ -234,6 +234,31 @@ final class NetworkRegressionTests: XCTestCase {
         }
     }
 
+    func testFileAndMultipartUploadsUseRequestInterceptors() async throws {
+        let session = RecordingUploadSession()
+        let tokens = InMemoryTokenProvider(initialToken: "fixture", expirationDate: .distantFuture) {
+            XCTFail("The fixture token is already valid")
+            return "refreshed"
+        }
+        let client = URLSessionNetworkClient(
+            configuration: .init(baseURL: Self.baseURL, timeoutInterval: 8),
+            session: session,
+            interceptors: [AuthenticationInterceptor(tokenProvider: tokens)]
+        )
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data([1, 2, 3]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let request = NetworkRequest(method: .post, path: "/upload")
+
+        _ = try await client.upload(UploadRequest(request: request, fileURL: file))
+        _ = try await client.uploadMultipart(request, multipartData: .init(parts: [.text("sample", name: "note")]))
+
+        let requests = await session.requests
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer fixture" })
+        XCTAssertTrue(requests.allSatisfy { $0.timeoutInterval == 8 })
+    }
+
     func testMemoryOnlyReplacementRemovesAnOlderDiskEntry() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -274,6 +299,25 @@ final class NetworkRegressionTests: XCTestCase {
     }
 
     private static let baseURL = URL(string: "https://example.com")!
+}
+
+private actor RecordingUploadSession: URLSessionProtocol {
+    private(set) var requests: [URLRequest] = []
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        requests.append(request)
+        let url = try XCTUnwrap(request.url)
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+        return (Data(), response)
+    }
+
+    func download(for request: URLRequest) async throws -> (URL, URLResponse) {
+        throw NetworkError.invalidRequest
+    }
+
+    func upload(for request: URLRequest, from data: Data) async throws -> (Data, URLResponse) {
+        try await self.data(for: request)
+    }
 }
 
 private struct GatedSession: URLSessionProtocol {

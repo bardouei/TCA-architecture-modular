@@ -19,6 +19,7 @@ struct CatalogFeatureTests {
         }
         await store.receive(\.response) {
             $0.products = [product]
+            $0.loadedQuery = ""
             $0.isLoading = false
         }
     }
@@ -73,6 +74,7 @@ struct CatalogFeatureTests {
         await store.receive(\.searchDebounceFinished) { $0.isLoading = true }
         await store.receive(\.response) {
             $0.products = [product]
+            $0.loadedQuery = "camera"
             $0.isLoading = false
         }
     }
@@ -96,7 +98,10 @@ struct CatalogFeatureTests {
             $0.failure = nil
         }
         await store.send(.refresh) { $0.isLoading = true }
-        await store.receive(\.response) { $0.isLoading = false }
+        await store.receive(\.response) {
+            $0.loadedQuery = "tripod"
+            $0.isLoading = false
+        }
         await clock.advance(by: .seconds(1))
         await store.finish()
     }
@@ -117,6 +122,33 @@ struct CatalogFeatureTests {
         await store.send(.cancelLoading)
         await clock.advance(by: .seconds(1))
         await store.finish()
+    }
+
+    @Test func reappearingResumesCancelledQueryEvenWithPreviousProducts() async {
+        let product = makeProduct()
+        let clock = TestClock()
+        var state = CatalogFeature.State()
+        state.products = [product]
+        state.loadedQuery = ""
+        let store = TestStore(initialState: state) {
+            CatalogFeature()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.catalogClient.fetchProducts = { query in
+                #expect(query == "tripod")
+                return []
+            }
+        }
+
+        await store.send(.searchQueryChanged("tripod")) { $0.searchQuery = "tripod" }
+        await store.send(.cancelLoading)
+        await store.send(.task) { $0.isLoading = true }
+        await store.receive(\.response) {
+            $0.loadedQuery = "tripod"
+            $0.products = []
+            $0.isLoading = false
+        }
+        await store.send(.task)
     }
 
     private func makeProduct() -> Product {

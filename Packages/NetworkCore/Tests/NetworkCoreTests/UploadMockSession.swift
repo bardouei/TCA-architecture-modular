@@ -76,7 +76,7 @@ final class UploadTests: XCTestCase {
         let handler = UploadMockResponseHandler()
         let client = makeClient(session: session, handler: handler)
 
-        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("file.txt")
+        let fileURL = try makeTemporaryDirectory().appendingPathComponent("file.txt")
         try "HELLO".data(using: .utf8)!.write(to: fileURL)
 
         handler.responseToReturn = NetworkResponse(
@@ -106,7 +106,7 @@ final class UploadTests: XCTestCase {
         let handler = UploadMockResponseHandler()
         let client = makeClient(session: session, handler: handler)
 
-        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("file2.txt")
+        let fileURL = try makeTemporaryDirectory().appendingPathComponent("file2.txt")
         try Data(repeating: 1, count: 2000).write(to: fileURL)
 
         handler.responseToReturn = NetworkResponse(

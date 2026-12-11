@@ -10,8 +10,8 @@ import XCTest
 
 final class NetworkCacheAdvancedTests: XCTestCase {
 
-    func test_noCachePolicyDoesNotStore() async {
-        let cache = NetworkCache()
+    func test_noCachePolicyDoesNotStore() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
         let req = NetworkRequest(baseURL: nil, path: "/item")
 
         let response = NetworkResponse(request: req, statusCode: 200, data: Data("ok".utf8), headers: [:])
@@ -21,8 +21,8 @@ final class NetworkCacheAdvancedTests: XCTestCase {
         XCTAssertNil(retrieved)
     }
 
-    func test_memoryOnlyStores() async {
-        let cache = NetworkCache()
+    func test_memoryOnlyStores() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
         let req = NetworkRequest(baseURL: nil, path: "/item")
         let resp = NetworkResponse(request: req, statusCode: 200, data: Data("X".utf8), headers: [:])
 
@@ -31,8 +31,8 @@ final class NetworkCacheAdvancedTests: XCTestCase {
         XCTAssertNotNil(value)
     }
 
-    func test_cacheKeyChangesWithQueryParams() async {
-        let cache = NetworkCache()
+    func test_cacheKeyChangesWithQueryParams() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
 
         let r1 = NetworkRequest(path: "/a", queryParameters: ["q": "1"])
         let r2 = NetworkRequest(path: "/a", queryParameters: ["q": "2"])
@@ -51,7 +51,7 @@ final class NetworkCacheAdvancedTests: XCTestCase {
     }
     
     func test_cache_overwritesPrevious() async throws {
-        let cache = NetworkCache()
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
 
         let req = NetworkRequest(path:"/x")
 
@@ -65,8 +65,8 @@ final class NetworkCacheAdvancedTests: XCTestCase {
         XCTAssertEqual(String(data: loaded?.data ?? Data(), encoding: .utf8), "2")
     }
 
-    func test_cache_key_changesWithQuery() async {
-        let cache = NetworkCache()
+    func test_cache_key_changesWithQuery() async throws {
+        let cache = NetworkCache(diskDirectory: try makeTemporaryDirectory())
 
         let r1 = NetworkRequest(path:"/item", queryParameters: ["a":"1"])
         let r2 = NetworkRequest(path:"/item", queryParameters: ["a":"2"])

@@ -34,4 +34,24 @@ final class AppDependenciesTests: XCTestCase {
         } catch NetworkError.invalidRequest {
         }
     }
+
+    func testCachingOverrideIsScopedAndForwardsKeys() async throws {
+        let fixture = Data([42])
+        let result = try await withDependencies {
+            $0.context = .test
+            $0.cache.load = { key in key == "post/12" ? fixture : nil }
+        } operation: {
+            @Dependency(\.cache) var cache
+            return try await cache.load("post/12")
+        }
+        XCTAssertEqual(result, fixture)
+
+        let defaultResult = try await withDependencies {
+            $0.context = .test
+        } operation: {
+            @Dependency(\.cache) var cache
+            return try await cache.load("post/12")
+        }
+        XCTAssertNil(defaultResult)
+    }
 }

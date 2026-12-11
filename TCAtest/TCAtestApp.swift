@@ -9,6 +9,8 @@ import Foundation
 import SwiftUI
 import ComposableArchitecture
 import AppFeature
+import AppClipFeature
+import DomainCore
 
 @main
 struct TCAtestApp: App {
@@ -22,6 +24,9 @@ struct TCAtestApp: App {
     if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
       $0.postsClient.fetchPosts = { [] }
       $0.catalogClient.fetchProducts = { _ in [] }
+      $0.appClipPostClient.fetchPost = { id in
+        EntityPost(id: id, title: "Demo post \(id)", body: "A deterministic post for UI tests.")
+      }
     }
     #endif
   }
@@ -31,6 +36,16 @@ struct TCAtestApp: App {
       AppView(store: store)
         .environment(\.locale, selectedLanguage.locale)
         .preferredColorScheme(colorScheme)
+        #if DEBUG
+        .task {
+          let process = ProcessInfo.processInfo
+          if process.arguments.contains("--ui-testing"),
+             let rawURL = process.environment["TCATEST_INVOCATION_URL"],
+             let url = URL(string: rawURL) {
+            store.send(.invocationURLReceived(url))
+          }
+        }
+        #endif
     }
   }
 

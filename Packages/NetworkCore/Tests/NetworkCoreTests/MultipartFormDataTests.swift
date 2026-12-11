@@ -64,7 +64,7 @@ final class MultipartFormDataTests: XCTestCase {
     }
 
     func test_multipart_filePart_readsFileAndEncodesCorrectly() async throws {
-        let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("testFile.bin")
+        let tempFile = try makeTemporaryDirectory().appendingPathComponent("testFile.bin")
         try "DATA!".data(using: .utf8)!.write(to: tempFile)
 
         let mp = MultipartFormData(parts: [

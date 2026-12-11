@@ -21,7 +21,7 @@ try await preferences.set("dark", for: appearance)
 let mode = try await preferences.get(String.self, for: appearance)
 ```
 
-Preferences store supported primitives directly and encode other Codable types as JSON. Read a key with its declared type. Missing values throw `StorageError.notFound` and incompatible values throw `.decoding`.
+Use the store to read and write keys it owns. It can read earlier raw Boolean, string, numeric and JSON values. New Boolean values carry a type marker so a same-valued number and Boolean can replace one another reliably. Use separate keys for direct `@AppStorage` bindings. Missing values throw `StorageError.notFound` and incompatible values throw `.decoding`.
 
 ```swift
 func storeToken(_ token: String) async throws {
@@ -46,7 +46,8 @@ try await cache.remove("feed")
 A cache miss returns `nil`. Use a dedicated directory and reuse one store for that directory when operation ordering matters. Writes are atomic, and removing an absent entry succeeds. The existing encoded filename format stays compatible with earlier cached data.
 
 ```swift
-struct Draft: Codable, Sendable {
+struct Draft: StorageRecord {
+    static let storageTypeIdentifier = "com.example.notes.draft"
     let text: String
 }
 
@@ -57,7 +58,11 @@ let draft = try await database.fetch(Draft.self, id: "draft-1")
 try await database.delete(Draft.self, id: "draft-1")
 ```
 
-The packaged model is `CoreDataModel`. The default initializer creates the persistent store. Pass `storeURL:` to select an explicit SQLite file. Set `inMemory: true` for tests and ephemeral demonstrations. An explicit file URL is reserved for disk stores. The database upserts records by Swift type name and caller-provided ID. Keep type names distinct and plan a data migration before renaming a persisted type. Reuse one database store for a feature or app so its Core Data context schedules writes consistently.
+The packaged model is `CoreDataModel`. The default initializer creates the persistent store. Pass `storeURL:` to select an explicit SQLite file. Set `inMemory: true` for tests and ephemeral demonstrations. An explicit file URL is reserved for disk stores. The database upserts records by type identifier and caller-provided ID. The default type identifier includes the Swift module and type nesting. Use `StorageRecord` with a unique stable identifier for durable records that can move across modules or change names. Keep one identifier per record schema and handle schema changes in its Codable implementation.
+
+Earlier versions used an unqualified type name. A read or write adopts a legacy row when the requested type can decode its payload. Legacy data already overwritten by an earlier name collision cannot be recovered by this upgrade. For old same-named types with compatible payloads, use a migration that knows which type owns the record before invoking the generic store. Test upgrades against a copy of the real SQLite database.
+
+Reuse one database store for a feature or app so its Core Data context schedules writes consistently. The package includes the privacy manifest for app-local preferences. [Apple's privacy manifest guide](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)
 
 ```sh
 swift test --package-path Packages/StorageCore

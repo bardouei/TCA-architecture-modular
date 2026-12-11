@@ -16,6 +16,18 @@ struct LoggerTests {
         #expect(records.first?.file == "Feature.swift")
         #expect(records.first?.line == 42)
     }
+
+    @Test func filteredMessagesAreNotEvaluated() {
+        let destination = RecordingDestination()
+        let logger = Logger(minimumLevel: .warning, destination: destination)
+        func expensiveMessage() -> String {
+            Issue.record("Filtered messages should stay lazy")
+            return "Unexpected diagnostic"
+        }
+
+        logger.log(.debug, expensiveMessage())
+        #expect(destination.records.snapshot().isEmpty)
+    }
 }
 
 private final class RecordingDestination: LogDestination, @unchecked Sendable {
