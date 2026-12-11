@@ -45,6 +45,6 @@ CI runs the package matrix, simulator tests, App Clip build, static analysis and
 
 Xcode uses the checked-in workspace lockfile. Standalone SwiftPM test roots use their own resolution and can select different transitive versions. When comparing environments, record the toolchain, SDK, package pins and first failing diagnostic.
 
-The application CI commands resolve strictly from the workspace lockfile and pass `-skipMacroValidation` for the pinned SwiftPM macros on the fresh runner. The workflow retains a read-only repository token. Local Xcode settings continue to control macro approval during interactive builds.
+The application CI commands resolve strictly from the workspace lockfile and pass `-skipMacroValidation` for the pinned SwiftPM macros on the fresh runner. The workflow retains a read-only repository token. Local Xcode settings continue to control macro approval during interactive builds. CI builds the test bundle in its own step and runs the three app tests on one simulator to avoid waiting for additional simulator clones.
 
 Some SwiftPM versions copy the Core Data source model into the resource bundle. StorageCore uses an equivalent programmatic schema in that case. Build with Xcode or the Swift Build engine to check the compiled model, and use the native engine where available to exercise the alternate resource layout.

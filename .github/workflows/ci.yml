@@ -38,6 +38,7 @@ jobs:
   applications:
     name: Application build and tests
     runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -50,14 +51,25 @@ jobs:
           -project TCAtest.xcodeproj
           -scheme TCAtest
           -onlyUsePackageVersionsFromResolvedFile
-      - name: Build and test main application
+      - name: Build main application for testing
         run: >-
-          xcodebuild test
+          xcodebuild build-for-testing
           -skipMacroValidation
           -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme TCAtest
           -destination 'platform=iOS Simulator,name=iPhone 17'
+          CODE_SIGNING_ALLOWED=NO
+      - name: Test main application
+        timeout-minutes: 10
+        run: >-
+          xcodebuild test-without-building
+          -skipMacroValidation
+          -disableAutomaticPackageResolution
+          -project TCAtest.xcodeproj
+          -scheme TCAtest
+          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -parallel-testing-enabled NO
           -only-testing:TCAtestTests
           -only-testing:TCAtestUITests/TCAtestUITests
           CODE_SIGNING_ALLOWED=NO
