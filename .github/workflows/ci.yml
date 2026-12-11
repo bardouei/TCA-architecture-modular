@@ -89,7 +89,7 @@ jobs:
           -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme TCAtest
-          -destination 'generic/platform=iOS Simulator'
+          -destination 'platform=iOS Simulator,name=iPhone 17'
           CODE_SIGNING_ALLOWED=NO
       - name: Archive app and embedded App Clip for iOS
         run: >-
