@@ -27,7 +27,7 @@ jobs:
           - Packages/AppFeature
           - Packages/AppClipFeature
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select Xcode
         run: |
           sudo xcode-select --switch /Applications/Xcode.app
@@ -40,7 +40,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select Xcode
         run: |
           sudo xcode-select --switch /Applications/Xcode.app
@@ -91,6 +91,23 @@ jobs:
           -scheme TCAtest
           -destination 'platform=iOS Simulator,name=iPhone 17'
           CODE_SIGNING_ALLOWED=NO
+
+  archive:
+    name: Archive app and App Clip
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode.app
+          xcodebuild -version
+      - name: Resolve packages
+        run: >-
+          xcodebuild -resolvePackageDependencies
+          -project TCAtest.xcodeproj
+          -scheme TCAtest
+          -onlyUsePackageVersionsFromResolvedFile
       - name: Archive app and embedded App Clip for iOS
         run: >-
           xcodebuild archive
@@ -113,7 +130,7 @@ jobs:
           - address
           - thread
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select Xcode
         run: |
           sudo xcode-select --switch /Applications/Xcode.app
