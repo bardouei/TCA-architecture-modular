@@ -40,3 +40,13 @@ playground.xcworkspace
 *.moved-aside
 *.xcuserstate
 *.xcscmblueprint
+
+# Operating system files
+Thumbs.db
+desktop.ini
+
+# Xcode and Swift
+.build/
+*.p8
+*.p12
+*.mobileprovision
