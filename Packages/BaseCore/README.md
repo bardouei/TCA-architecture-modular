@@ -1,104 +1,30 @@
 # BaseCore
 
-BaseCore is the lowest-level internal package. It contains small, stable, framework-independent primitives that can be reused by every other package.
+Protect synchronous state and provide shared logging, errors and value helpers.
 
-It uses Foundation and the system logging framework. Keep domain rules and infrastructure in their owning modules.
+[Usage guide](USAGE.md) · [Test and coverage report](COVERAGE.md) · [Package index](../README.md)
 
-## Directory structure
+## Integration
 
-```text
-Sources/
-├── Concurrency/
-│   └── LockIsolated.swift
-├── Errors/
-│   └── CoreError.swift
-├── Extensions/
-│   ├── Collection+Extensions.swift
-│   ├── Date+Extensions.swift
-│   ├── Optional+Extensions.swift
-│   └── String+Extensions.swift
-├── Logging/
-│   ├── Logger.swift
-│   ├── LogDestination.swift
-│   └── LogLevel.swift
-└── Utilities/
-    └── AppEnvironment.swift
-```
+Use `LockIsolated` when a small, Sendable value must change atomically. Use `Logger` with an injected destination when the consumer needs to verify filtering or source information.
 
-## Logging
+- Add the `BaseCore` library product and `import BaseCore` in the consumer.
+- Swift tools 6.4, Swift 6 language mode. iOS 18+, macOS 26+.
+- Local packages in the [manifest](Package.swift) — None.
+- [Implementation](Sources/) · [Tests](Tests/)
 
-`Logger` uses a destination abstraction and writes to Apple's unified logging system by default. The default destination marks message bodies private and records source locations. Inject a custom destination for tests or specialized application logging.
+## Responsibilities
 
-```swift
-import BaseCore
+Keep transport code, persistence and business policy outside this package. Avoid blocking work inside the lock. Never log credentials, request bodies or map data.
 
-let logger = Logger(
-    subsystem: "com.example.app",
-    category: "Authentication",
-    minimumLevel: .info
-)
+## Verification
 
-logger.log(.info, "Authentication started")
-logger.log(.error, "Authentication failed")
-```
+Test concurrent increments, typed errors, log level filtering and lazy evaluation. Read the final snapshot after all writers finish.
 
-Never include access tokens, passwords, secrets, or personal payloads in log messages.
-
-## Lock-isolated state
-
-Use `LockIsolated` for small pieces of synchronous mutable state accessed from multiple threads. Keep related properties in one state value so a mutation remains atomic.
-
-```swift
-import BaseCore
-
-struct TransferState {
-    var bytesReceived = 0
-    var isFinished = false
-}
-
-let state = LockIsolated(TransferState())
-
-state.withValue {
-    $0.bytesReceived += 128
-}
-```
-
-Use an actor for asynchronous workflows. Keep lock closures short and synchronous. Keep mutable references within the protected state and use `snapshot()` for Sendable values.
-
-## Environments
-
-`AppEnvironment` represents deployment environments and exposes conservative policies:
-
-```swift
-let environment = AppEnvironment.staging
-
-if environment.enablesVerboseLogging {
-    // Enable additional development diagnostics.
-}
-```
-
-URLs, credentials, and feature flags should remain in application configuration rather than being hard-coded into BaseCore.
-
-## Extensions
-
-Available helpers include:
-
-- `Collection.isNotEmpty`
-- `Collection[safe:]`
-- `String.trimmed()`
-- `Optional.isNil` and `Optional.isNotNil`
-- `Date.nowTimestamp`
-
-Only add an extension when it is domain-independent and used by multiple modules. Feature-specific helpers belong beside their feature.
-
-## Errors
-
-`CoreError` contains only generic technical failures. Network, storage, domain, and UI errors must remain in their owning packages.
-
-## Testing
-
-Test lock-isolated state with concurrent mutations and check the final snapshot after all tasks finish. For logging tests, inject a `LogDestination` that records `LogRecord` values and assert severity, source metadata and whether filtered messages are evaluated. The package also checks environments, errors and extensions.
+Run the following command from the repository root.
 
 ```sh
-swift test --package-path Packages/BaseCore
+swift test --package-path Packages/BaseCore --enable-code-coverage
 ```
+
+See the [repository coverage method](../../COVERAGE.md) for the full macOS run and its exclusions.

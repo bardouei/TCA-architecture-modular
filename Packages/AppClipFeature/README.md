@@ -1,42 +1,30 @@
 # AppClipFeature
 
-AppClipFeature owns the single-post reducer, post client, invocation parser and localized SwiftUI content shared by [MyAppClip](../../MyAppClip/README.md) and the full app. Add the `AppClipFeature` product to a host that needs the single-post flow. The host owns delivery of invocation URLs and any platform-specific controls.
+Parse invocation links and display a single post in either host.
 
-```swift
-import AppClipFeature
-import ComposableArchitecture
-import SwiftUI
+[Usage guide](USAGE.md) · [Test and coverage report](COVERAGE.md) · [Package index](../README.md)
 
-struct ClipScreen: View {
-    let store = Store(initialState: ClipRootFeature.State(postId: ClipRootFeature.samplePostID)) {
-        ClipRootFeature()
-    }
+## Integration
 
-    var body: some View {
-        InvokedPostView(store: store)
-            .onOpenURL { store.send(.invocationURLReceived($0)) }
-            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                if let url = activity.webpageURL {
-                    store.send(.invocationURLReceived(url))
-                }
-            }
-    }
-}
-```
+Route URLs to `ClipRootFeature` and display `InvokedPostView`. New valid IDs replace pending requests. Missing and malformed posts have separate recovery paths.
 
-| Input | Behavior |
-|---|---|
-| Initial view appearance | Load the current post once the view is visible |
-| New valid invocation | Clear the prior post and replace the active request |
-| Duplicate invocation | Keep a loaded post or its active request |
-| Invalid invocation | Cancel pending work and offer the sample post |
-| HTTP 404 or 410 | Show the missing-post state and offer the sample post |
-| Connection or payload failure | Show an explanatory message and allow retry |
+- Add the `AppClipFeature` library product and `import AppClipFeature` in the consumer.
+- Swift tools 6.4, Swift 6 language mode. iOS 26+, macOS 26+.
+- Local packages in the [manifest](Package.swift) — [AppDependencies](../AppDependencies/README.md), [DomainCore](../DomainCore/README.md), [NetworkCore](../NetworkCore/README.md).
+- [Implementation](Sources/) · [Tests](Tests/)
 
-Accepted routes are HTTPS `/clip?postId=<id>`, `/clip?id=<id>`, and `/posts/<id>`. A recognized query ID takes precedence on a post route. The ID must consist of ASCII decimal digits, fit in an `Int`, and be greater than zero. Missing, duplicate and malformed IDs, unrelated routes and credential-bearing URLs are rejected. Hosts choose their actual associated domains. The parser extracts an ID and the client requests it from the API already configured in `networkClient`.
+## Responsibilities
 
-Override `appClipPostClient.fetchPost` in a `TestStore` for deterministic replies. Use `TestClock` for delayed replies. Test a later invocation while there is an active request, and verify a reply's post ID matches the requested value.
+The platform host configures associated domains. The parser extracts a positive post ID. The client uses its own configured service for requests.
+
+## Verification
+
+Cover malformed and repeated parameters, unsupported schemes, request replacement, missing posts and retries with a deterministic client.
+
+Run the following command from the repository root.
 
 ```sh
-swift test --package-path Packages/AppClipFeature
+swift test --package-path Packages/AppClipFeature --enable-code-coverage
 ```
+
+See the [repository coverage method](../../COVERAGE.md) for the full macOS run and its exclusions.

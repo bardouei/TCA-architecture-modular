@@ -1,49 +1,30 @@
 # AppFeature
 
-AppFeature owns the main application's TCA composition. The root destination moves from `.splash` to `.main` when the splash finishes. The main reducer scopes Home, Catalog and Modules. Each feature owns its navigation stack.
+Compose the sample feed, product catalog and module showcase.
 
-| Screen | Owner | Inputs |
-|---|---|---|
-| Launch | `SplashFeature` | Injected clock |
-| Home and post detail | `HomeFeature` / `PostDetail` | `PostsClient` |
-| Catalog and product detail | `CatalogFeature` / `ProductDetailFeature` | `CatalogClient` and clock |
-| Modules | `ModuleShowcaseFeature` | Injected demo client and live runner |
-| Invoked post | `ClipRootFeature` from AppClipFeature | Parsed URL and an injected post client |
-| Appearance and language | `AppSettings`, `AppearanceMode`, `AppLanguage` | Stable app storage keys |
+[Usage guide](USAGE.md) · [Test and coverage report](COVERAGE.md) · [Package index](../README.md)
 
-## Compose the store
+## Integration
 
-```swift
-import AppFeature
-import ComposableArchitecture
-import SwiftUI
+Create the root store in the host and pass it to `AppView`. The splash effect opens the main tabs. Each tab owns its navigation state. Supported invocation URLs present a post from AppClipFeature.
 
-@main
-struct ExampleApp: App {
-    private let store = Store(initialState: AppFeature.State()) {
-        AppFeature()
-    }
+- Add the `AppFeature` library product and `import AppFeature` in the consumer.
+- Swift tools 6.4, Swift 6 language mode. iOS 26+, macOS 26+.
+- Local packages in the [manifest](Package.swift) — [NetworkCore](../NetworkCore/README.md), [StorageCore](../StorageCore/README.md), [DesignSystem](../DesignSystem/README.md), [DomainCore](../DomainCore/README.md), [AppDependencies](../AppDependencies/README.md), [AppClipFeature](../AppClipFeature/README.md).
+- [Implementation](Sources/) · [Tests](Tests/)
 
-    var body: some Scene {
-        WindowGroup { AppView(store: store) }
-    }
-}
-```
+## Responsibilities
 
-Create the root store once per app instance. Keep the reducer destination and the `AppView` case switch in sync when adding a root screen.
+Scope actions to the tab that owns them. Keep persistence and requests behind injected clients. The host registers system entry points and controls platform settings.
 
-## Load, search and navigate
+## Verification
 
-Home supports initial load, refresh, retry and cancellation. Catalog cancels an older request as soon as the query changes and waits 350 milliseconds before sending the latest query. The reducer tracks which query produced the displayed results and resumes a canceled query when the tab reappears. Refresh starts immediately. Product details display images, price and the favorite toggle. Favorite state belongs to the current detail destination and is discarded when that destination is popped.
+Use a test clock for launch and debouncing. Cover failed requests, retries, search replacement, and transitions between posts and tabs.
 
-Use the Modules tab to exercise design components, app settings, HTTP requests, the request queue, file transfers and storage. The Modules reducer tracks status and downloaded files. It allows one demo at a time and cancels active work when its screen disappears. The runner owns the concrete module calls. Use the injected demo client to test status and cancellation without reaching a demo endpoint.
-
-Forward URLs to `.invocationURLReceived` if the host receives them outside the normal SwiftUI view lifecycle. AppView presents a scoped post store for a supported URL while preserving the underlying tab state. A later invocation updates the presented post.
-
-## Test
-
-Override `.postsClient` or `.catalogClient` in a `TestStore`. Use `TestClock` to advance splash timing or search debounce. Check reducer effects and state transitions with the macOS SwiftPM target.
+Run the following command from the repository root.
 
 ```sh
-swift test --package-path Packages/AppFeature
+swift test --package-path Packages/AppFeature --enable-code-coverage
 ```
+
+See the [repository coverage method](../../COVERAGE.md) for the full macOS run and its exclusions.

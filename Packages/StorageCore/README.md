@@ -1,71 +1,30 @@
 # StorageCore
 
-StorageCore provides persistence contracts, concrete stores and small use cases. `StorageFacade` groups preferences, secure storage and the database at the composition boundary.
+Persist preferences, secrets, cache entries and structured records.
 
-| Requirement | API | Typical data |
-|---|---|---|
-| Preferences | `KeyValueStore` / `UserDefaultsStore` | Theme, flags and last selection |
-| Secrets | `SecureStore` / `KeychainStore` | Credentials and auth tokens |
-| Rebuildable data | `CacheService` / `DiskCache` | Encoded responses and images |
-| Durable records | `DatabaseStore` / `CoreDataStore` | Codable application values |
+[Usage guide](USAGE.md) · [Test and coverage report](COVERAGE.md) · [Package index](../README.md)
 
-## Preferences and secure data
+## Integration
 
-```swift
-import Foundation
-import StorageCore
+Use `StorageFacade` at the composition boundary. Choose `UserDefaultsStore` for preferences, `KeychainStore` for secrets, `DiskCache` for replaceable files and `CoreDataStore` for durable records.
 
-let preferences = UserDefaultsStore()
-let appearance = StorageKey("appearance.mode")
-try await preferences.set("dark", for: appearance)
-let mode = try await preferences.get(String.self, for: appearance)
-```
+- Add the `StorageCore` library product and `import StorageCore` in the consumer.
+- Swift tools 6.4, Swift 6 language mode. iOS 18+, macOS 26+.
+- Local packages in the [manifest](Package.swift) — None.
+- [Implementation](Sources/) · [Tests](Tests/)
 
-Use the store to read and write keys it owns. It can read earlier raw Boolean, string, numeric and JSON values. New Boolean values carry a type marker so a same-valued number and Boolean can replace one another reliably. Use separate keys for direct `@AppStorage` bindings. Missing values throw `StorageError.notFound` and incompatible values throw `.decoding`.
+## Responsibilities
 
-```swift
-func storeToken(_ token: String) async throws {
-    let secureStore = KeychainStore(service: "com.example.app.auth")
-    try await DefaultSaveAuthTokenUseCase(secureStore: secureStore).execute(token: token)
-    _ = try await DefaultLoadAuthTokenUseCase(secureStore: secureStore).execute()
-}
-```
+Define ownership and retention before choosing a store. A cache miss is recoverable. Keep credentials and user-created drafts out of evictable caches.
 
-Keep a stable Keychain service name. Items use `AfterFirstUnlockThisDeviceOnly`. Clear tokens with `DefaultClearAuthTokenUseCase`. Keep credentials out of general caches and logs.
+## Verification
 
-## Cache and database
+Use isolated defaults suites, temporary directories and test stores. Check corrupt records, missing keys, re-opening a store and concurrent updates.
 
-```swift
-let directory = FileManager.default.temporaryDirectory.appending(path: "ExampleCache")
-let cache = DiskCache(directory: directory)
-try await cache.save("feed", Data("sample".utf8))
-let bytes = try await cache.load("feed")
-try await cache.remove("feed")
-```
-
-A cache miss returns `nil`. Use a dedicated directory and reuse one store for that directory when operation ordering matters. Writes are atomic, and removing an absent entry succeeds. The existing encoded filename format stays compatible with earlier cached data.
-
-```swift
-struct Draft: StorageRecord {
-    static let storageTypeIdentifier = "com.example.notes.draft"
-    let text: String
-}
-
-let stack = try await CoreDataStack()
-let database = CoreDataStore(stack: stack)
-try await database.save(Draft(text: "Draft"), id: "draft-1")
-let draft = try await database.fetch(Draft.self, id: "draft-1")
-try await database.delete(Draft.self, id: "draft-1")
-```
-
-The packaged model is `CoreDataModel`. The default initializer creates the persistent store. Pass `storeURL:` to select an explicit SQLite file. Set `inMemory: true` for tests and ephemeral demonstrations. An explicit file URL is reserved for disk stores. The database upserts records by type identifier and caller-provided ID. The default type identifier includes the Swift module and type nesting. Use `StorageRecord` with a unique stable identifier for durable records that can move across modules or change names. Keep one identifier per record schema and handle schema changes in its Codable implementation.
-
-Xcode compiles the packaged schema into `CoreDataModel.momd`. SwiftPM versions that bundle the source directory instead use an equivalent in-code model. The regression suite checks that the two models identify the same SQLite store schema.
-
-Earlier versions used an unqualified type name. A read or write adopts a legacy row when the requested type can decode its payload. Legacy data already overwritten by an earlier name collision cannot be recovered by this upgrade. For old same-named types with compatible payloads, use a migration that knows which type owns the record before invoking the generic store. Test upgrades against a copy of the real SQLite database.
-
-Reuse one database store for a feature or app so its Core Data context schedules writes consistently. The package includes the privacy manifest for app-local preferences. [Apple's privacy manifest guide](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)
+Run the following command from the repository root.
 
 ```sh
-swift test --package-path Packages/StorageCore
+swift test --package-path Packages/StorageCore --enable-code-coverage
 ```
+
+See the [repository coverage method](../../COVERAGE.md) for the full macOS run and its exclusions.

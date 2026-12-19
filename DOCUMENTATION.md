@@ -4,14 +4,18 @@ The two applications own SwiftUI entry points, assets, target settings and signi
 
 ## Module index
 
+[Integration guides](Packages/README.md) · [Package coverage](COVERAGE.md) · [Application checks](HOST-TESTS.md)
+
+The sample keeps its own tabs, post invocation and component gallery. DomainCore also includes shared floor-plan models. Those models are reusable library code and do not add a scanner to this sample.
+
 | Module | Responsibility | Internal dependencies |
 |---|---|---|
 | [BaseCore](Packages/BaseCore/README.md) | Logging, synchronization and shared utility types | — |
-| [DomainCore](Packages/DomainCore/README.md) | Entities, value objects, repository contracts and domain rules | — |
+| [DomainCore](Packages/DomainCore/README.md) | Entities, repository contracts, floor geometry and navigation validation | — |
 | [NetworkCore](Packages/NetworkCore/README.md) | HTTP, transfers, bounded concurrency and response caching | BaseCore |
 | [StorageCore](Packages/StorageCore/README.md) | Preferences, Keychain, file cache and Core Data | — |
 | [DesignSystem](Packages/DesignSystem/README.md) | SwiftUI tokens, components and layout | — |
-| [AppDependencies](Packages/AppDependencies/README.md) | Wiring for network and cache clients in TCA | NetworkCore, StorageCore |
+| [AppDependencies](Packages/AppDependencies/README.md) | Wiring for network and cache clients in TCA | BaseCore, DomainCore, NetworkCore, StorageCore |
 | [AppFeature](Packages/AppFeature/README.md) | Splash, Home, Catalog, settings, Modules showcase and post presentation | AppClipFeature, AppDependencies, DesignSystem, DomainCore, NetworkCore, StorageCore |
 | [AppClipFeature](Packages/AppClipFeature/README.md) | Invocation parsing, single-post reducer and shared post screen | AppDependencies, DomainCore, NetworkCore |
 
@@ -35,6 +39,8 @@ flowchart TD
     AppClipFeature --> AppDependencies
     AppClipFeature --> DomainCore
     AppClipFeature --> NetworkCore
+    AppDependencies --> BaseCore
+    AppDependencies --> DomainCore
     AppDependencies --> NetworkCore
     AppDependencies --> StorageCore
     NetworkCore --> BaseCore

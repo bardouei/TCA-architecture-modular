@@ -1,11 +1,11 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
 
 let package = Package(
     name: "NetworkCore",
-    platforms: [.iOS(.v26), .macOS(.v26)],
+    platforms: [.iOS(.v18), .macOS(.v26)],
     products: [
         .library(
             name: "NetworkCore",
@@ -24,5 +24,6 @@ let package = Package(
             name: "NetworkCoreTests",
             dependencies: ["NetworkCore"]
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v6]
 )

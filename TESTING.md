@@ -1,5 +1,11 @@
 # Testing
 
+## Mac verification
+
+Run the [package suite](COVERAGE.md) from the repository root with `python3 Scripts/package-coverage.py --output "$(mktemp -d)/run"`. Review [host results](HOST-TESTS.md) separately. This path requires no iOS runtime. Device and simulator commands below are optional and have separate prerequisites.
+
+## Platform workflows
+
 Run commands from the repository root with Xcode selected. The package script runs all eight test roots, continues after a failed suite and returns a nonzero exit status if any suite fails. It forwards SwiftPM arguments.
 
 ```sh

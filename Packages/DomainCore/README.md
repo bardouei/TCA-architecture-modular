@@ -1,36 +1,30 @@
 # DomainCore
 
-DomainCore owns the application's entities, value objects, repository protocols and use cases. Infrastructure adapters convert transport and storage data into these types at their boundaries.
+Validate user records, floor geometry and navigation plans.
 
-| API | Use |
-|---|---|
-| `User`, `EntityPost` | Codable, Equatable, Identifiable and Sendable records |
-| `Email` | Normalized and validated email value |
-| `UserRepository` | Asynchronous contract for looking up a user by ID |
-| `GetUserUseCase` | Business-level lookup contract |
-| `GetUserUseCaseImpl` | Validate input and delegate to an injected repository |
-| `DomainError` | Typed invalid input, invalid email and missing user failures |
+[Usage guide](USAGE.md) · [Test and coverage report](COVERAGE.md) · [Package index](../README.md)
 
-```swift
-import DomainCore
+## Integration
 
-struct ExampleUserRepository: UserRepository {
-    func getUser(id: String) async throws -> User {
-        guard id == "42" else { throw DomainError.userNotFound }
-        return User(id: id, name: "Sample", email: try Email("sample@example.com"))
-    }
-}
+Use `Email` when converting an external record. Inject a `UserRepository` into `GetUserUseCaseImpl`. Pass a validated `FloorScan` to `MapNavigation.isValid(in:)` before submitting a plan.
 
-let useCase = GetUserUseCaseImpl(repository: ExampleUserRepository())
-let user = try await useCase.execute(userId: "42")
-```
+- Add the `DomainCore` library product and `import DomainCore` in the consumer.
+- Swift tools 6.4, Swift 6 language mode. iOS 18+, macOS 26+.
+- Local packages in the [manifest](Package.swift) — None.
+- [Implementation](Sources/) · [Tests](Tests/)
 
-`Email` trims surrounding whitespace and lowercases its value. Direct construction throws `DomainError.invalidEmail`. Decoding validates the same invariant and preserves the existing JSON shape `{"value":"sample@example.com"}`. Validation checks address shape and domain labels. Mailbox verification belongs to the account flow.
+## Responsibilities
 
-`GetUserUseCaseImpl` rejects empty or whitespace-only identifiers and passes accepted identifiers through verbatim. It propagates repository failures to its caller.
+Keep coordinates in the scan frame, in metres. Convert view points in the presentation layer. The domain model has no camera session, UI or endpoint configuration.
 
-Decode your endpoint's DTO in the infrastructure or feature client and construct `Email` when mapping into a `User`. A failed conversion belongs to that boundary. Keep SwiftUI presentation state in the feature. Test repository errors with an in-memory implementation of `UserRepository`, and test serialization with valid and invalid nested email values.
+## Verification
+
+Exercise invalid email decoding, missing users, broken boundaries and inaccessible destinations. Add small synthetic rooms for routing regressions.
+
+Run the following command from the repository root.
 
 ```sh
-swift test --package-path Packages/DomainCore
+swift test --package-path Packages/DomainCore --enable-code-coverage
 ```
+
+See the [repository coverage method](../../COVERAGE.md) for the full macOS run and its exclusions.

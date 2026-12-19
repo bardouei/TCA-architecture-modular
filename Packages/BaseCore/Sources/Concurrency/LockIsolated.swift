@@ -5,26 +5,23 @@
 //  Created by baner on 12/12/25.
 //
 
-import Foundation
+import Synchronization
 
-public final class LockIsolated<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value
+public final class LockIsolated<Value: Sendable>: Sendable {
+    private let value: Mutex<Value>
 
     public init(_ value: consuming Value) {
-        self.value = value
+        self.value = Mutex(value)
     }
 
     @discardableResult
-    public func withValue<Result>(
-        _ operation: (inout Value) throws -> Result
-    ) rethrows -> Result {
-        try lock.withLock {
-            try operation(&value)
-        }
+    public func withValue<Result, Failure: Error>(
+        _ operation: (inout Value) throws(Failure) -> Result
+    ) throws(Failure) -> Result {
+        try value.withLock { (value: inout Value) throws(Failure) in try operation(&value) }
     }
 
-    public func snapshot() -> Value where Value: Sendable {
+    public func snapshot() -> Value {
         withValue { $0 }
     }
 }

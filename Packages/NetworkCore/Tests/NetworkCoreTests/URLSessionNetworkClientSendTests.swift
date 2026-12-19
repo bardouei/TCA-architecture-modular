@@ -37,7 +37,7 @@ final class MockSession: URLSessionProtocol, @unchecked Sendable {
 
 // MARK: - Mock RequestBuilder
 
-/// Mock برای RequestBuilderProtocol
+/// Mock for RequestBuilderProtocol
 final class MockRequestBuilder: RequestBuilderProtocol, @unchecked Sendable {
     var urlRequest = URLRequest(url: URL(string: "https://example.com/api")!)
     private(set) var lastNetworkRequest: NetworkRequest?
@@ -54,7 +54,7 @@ final class MockRequestBuilder: RequestBuilderProtocol, @unchecked Sendable {
 
 // MARK: - Mock ResponseHandler
 
-/// Mock برای ResponseHandlerProtocol
+/// Mock for ResponseHandlerProtocol
 final class MockResponseHandler: ResponseHandlerProtocol, @unchecked Sendable {
     var responseToReturn: NetworkResponse?
     var errorToThrow: Error?
@@ -76,7 +76,7 @@ final class MockResponseHandler: ResponseHandlerProtocol, @unchecked Sendable {
     }
 
     func validate(_ response: NetworkResponse) throws {
-        // برای این تست‌ها نیازی به validate نداریم
+        // These tests do not need validation.
     }
 }
 

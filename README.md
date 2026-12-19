@@ -1,10 +1,12 @@
 # Modular TCA App
 
+[Package guide](Packages/README.md) · [Coverage by package](COVERAGE.md) · [Application checks](HOST-TESTS.md)
+
 This SwiftUI project contains a main application, an App Clip and eight Swift packages. The main app has a posts feed, a searchable product catalog and a Modules tab that exercises the shared packages.
 
 ## Run locally
 
-1. Install Xcode with an iOS Simulator runtime compatible with the project's deployment targets. The package manifests require Swift 6.2 or newer. Both app targets support iOS 26.0 and newer.
+1. Install Xcode with an iOS Simulator runtime compatible with the project's deployment targets. The package manifests require Swift 6.4 or newer. Both app targets support iOS 26.0 and newer.
 2. Open `TCAtest.xcodeproj` and let Xcode resolve packages.
 3. Select `TCAtest` and run on an iPhone simulator. Use `MyAppClip` to run the single-post App Clip. The installed app handles the same invocation links. See [App Clip setup](MyAppClip/README.md).
 

@@ -1,7 +1,7 @@
 import BaseCore
 import Foundation
 
-final class DownloadTransferDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+final class DownloadTransferDelegate: NSObject, URLSessionDownloadDelegate {
     private let request: DownloadRequest
     private let progressHandler: @Sendable (DownloadProgress) -> Void
     private let completion = TransferCompletion<DownloadResponse>()
@@ -66,7 +66,7 @@ final class DownloadTransferDelegate: NSObject, URLSessionDownloadDelegate, @unc
     }
 }
 
-final class UploadTransferDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class UploadTransferDelegate: NSObject, URLSessionDataDelegate {
     private let request: UploadRequest
     private let progressHandler: @Sendable (UploadProgress) -> Void
     private let responseData = LockIsolated(Data())
@@ -131,7 +131,7 @@ final class UploadTransferDelegate: NSObject, URLSessionDataDelegate, @unchecked
 }
 
 private final class TransferCompletion<Value: Sendable>: Sendable {
-    private struct State {
+    private struct State: Sendable {
         var continuation: CheckedContinuation<Value, Error>?
         var result: Result<Value, Error>?
     }

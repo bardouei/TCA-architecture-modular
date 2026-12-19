@@ -1,48 +1,30 @@
 # DesignSystem
 
-DesignSystem provides SwiftUI tokens, semantic colors and shared components for iOS and macOS.
+Share native SwiftUI tokens and components across the sample screens.
 
-| Token | Use |
-|---|---|
-| `DSColor` | Adaptive surface, text and separator colors plus semantic accents |
-| `DSTypography` | Dynamic Type text styles |
-| `DSSpacing` | Shared layout spacing |
-| `DSRadius` | Corner radii |
+[Usage guide](USAGE.md) · [Test and coverage report](COVERAGE.md) · [Package index](../README.md)
 
-| Component | Use |
-|---|---|
-| `DSContainer`, `DSCard` | Screen padding and grouped content surfaces |
-| `DSSectionHeader` | Section title with optional subtitle and symbol |
-| `DSButton` | Accessible primary, secondary and destructive actions |
-| `DSBadge` | Semantic status and labels |
-| `DSLoadingView`, `DSEmptyStateView` | Loading and empty content |
+## Integration
 
-```swift
-import DesignSystem
-import SwiftUI
+Use `DSContainer`, `DSCard` and `DSSectionHeader` to group content. Surface transient states with `DSLoadingView`, `DSButton`, `DSBadge` and `DSEmptyStateView`.
 
-struct AccountCard: View {
-    let accountName: String
-    let isSaving: Bool
-    let onSave: () -> Void
+- Add the `DesignSystem` library product and `import DesignSystem` in the consumer.
+- Swift tools 6.4, Swift 6 language mode. iOS 26+, macOS 26+.
+- Local packages in the [manifest](Package.swift) — None.
+- [Implementation](Sources/) · [Tests](Tests/)
 
-    var body: some View {
-        DSContainer {
-            VStack(spacing: DSSpacing.md) {
-                DSSectionHeader("Account", systemImage: "person")
-                DSCard {
-                    Text(accountName).font(DSTypography.body)
-                }
-                DSBadge(verbatim: accountName)
-                DSButton("Save", systemImage: "checkmark", isLoading: isSaving, action: onSave)
-            }
-        }
-    }
-}
-```
+## Responsibilities
 
-Pass localized resources for authored copy and `DSBadge(verbatim:)` for display values from the server or user. Buttons provide a minimum 44-point hit area. Use the destructive style for an action that removes data. A loading button disables repeated activation and exposes a loading value to accessibility. Check new screens at larger Dynamic Type sizes and in both color schemes. Use the Modules showcase to exercise component variants in the app. Tests also render a representative component group with an accessibility text size in dark mode.
+The component library adapts to appearance and motion preferences. The host supplies localized labels. The feature supplies actions and storage.
+
+## Verification
+
+Exercise the component gallery, large Dynamic Type, light and dark appearances, loading labels and reduced motion.
+
+Run the following command from the repository root.
 
 ```sh
-swift test --package-path Packages/DesignSystem
+swift test --package-path Packages/DesignSystem --enable-code-coverage
 ```
+
+See the [repository coverage method](../../COVERAGE.md) for the full macOS run and its exclusions.

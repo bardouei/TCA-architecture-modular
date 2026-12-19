@@ -1,64 +1,30 @@
 # AppDependencies
 
-This package registers the NetworkCore and StorageCore adapters with the Dependencies library. TCA features can use the same dependency keys. Feature code can receive a shared transport or cache and expose a narrower endpoint client beside its consumer.
+Expose scoped networking and cache clients to feature code.
 
-| Dependency | Live | Test default |
-|---|---|---|
-| `networkClient` | `AnyNetworkClient.live` | A client that throws `NetworkError.invalidRequest` |
-| `cache` | `CacheClient.disk()` | A cache miss with inert writes and deletes |
+[Usage guide](USAGE.md) · [Test and coverage report](COVERAGE.md) · [Package index](../README.md)
 
-## Use an adapter
+## Integration
 
-```swift
-import AppDependencies
-import ComposableArchitecture
-import NetworkCore
+Import `AppDependencies` where a reducer reads `networkClient` or `cache`. A feature-specific client can translate a transport response into a smaller result for its reducer.
 
-@Reducer
-struct FeedFeature {
-    @Dependency(\.networkClient) var networkClient
-    @Dependency(\.cache) var cache
+- Add the `AppDependencies` library product and `import AppDependencies` in the consumer.
+- Swift tools 6.4, Swift 6 language mode. iOS 18+, macOS 26+.
+- Local packages in the [manifest](Package.swift) — [BaseCore](../BaseCore/README.md), [DomainCore](../DomainCore/README.md), [NetworkCore](../NetworkCore/README.md), [StorageCore](../StorageCore/README.md).
+- [Implementation](Sources/) · [Tests](Tests/)
 
-    @ObservableState
-    struct State: Equatable {}
+## Responsibilities
 
-    enum Action {
-        case refresh
-        case refreshFinished(TaskResult<Int>)
-    }
+Configure live endpoints at the app boundary. Override dependency values on the store or task that consumes them. No global mutable test configuration is necessary.
 
-    var body: some ReducerOf<Self> {
-        Reduce { _, action in
-            switch action {
-            case .refresh:
-                return .run { [networkClient, cache] send in
-                    await send(.refreshFinished(TaskResult {
-                        let response = try await networkClient.send(NetworkRequest(path: "/posts"))
-                        try await cache.save("feed", response.data)
-                        return response.data.count
-                    }))
-                }
-            case .refreshFinished:
-                // Update screen state from the result in a real feature.
-                return .none
-            }
-        }
-    }
-}
-```
+## Verification
 
-Override `networkClient` with `AnyNetworkClient` wrapping a fixture actor, or override the feature client at a higher level. For cache tests, use `CacheClient.disk(directory:)` with a temporary directory, or supply closures for the exact behavior under test.
+Override clients for each test. Verify test defaults, cache round trips and isolation between concurrent scopes.
 
-```swift
-let store = TestStore(initialState: FeedFeature.State()) {
-    FeedFeature()
-} withDependencies: {
-    $0.cache = CacheClient(load: { _ in nil }, save: { _, _ in }, remove: { _ in })
-}
-```
-
-Choose the live endpoint at the composition or client boundary. Convert infrastructure errors to user-facing failure cases in the owning reducer.
+Run the following command from the repository root.
 
 ```sh
-swift test --package-path Packages/AppDependencies
+swift test --package-path Packages/AppDependencies --enable-code-coverage
 ```
+
+See the [repository coverage method](../../COVERAGE.md) for the full macOS run and its exclusions.

@@ -4,7 +4,7 @@ set -eu
 root_dir="$(cd "$(dirname "$0")/.." && pwd)"
 failed=""
 
-for package in BaseCore DomainCore NetworkCore StorageCore DesignSystem AppDependencies AppFeature AppClipFeature; do
+for package in BaseCore DomainCore NetworkCore StorageCore DesignSystem AppDependencies AppClipFeature AppFeature; do
     echo "Testing $package"
     if ! swift test --package-path "$root_dir/Packages/$package" "$@"; then
         failed="$failed $package"
