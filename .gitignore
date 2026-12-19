@@ -50,3 +50,6 @@ desktop.ini
 *.p8
 *.p12
 *.mobileprovision
+
+# Local recovery artifacts
+.codex-recovery/
