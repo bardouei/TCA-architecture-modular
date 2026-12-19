@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Foundation
+import NetworkCore
 @testable import AppFeature
 import Testing
 
@@ -149,6 +150,48 @@ struct CatalogFeatureTests {
             $0.isLoading = false
         }
         await store.send(.task)
+    }
+
+    @Test func closingProductDetailsDiscardsTheTemporaryFavorite() async {
+        let product = makeProduct()
+        let store = TestStore(initialState: CatalogFeature.State()) { CatalogFeature() }
+
+        await store.send(.productTapped(product)) {
+            $0.path.append(.detail(.init(product: product)))
+        }
+        await store.send(.path(.element(id: 0, action: .detail(.favoriteTapped)))) {
+            $0.path[id: 0, case: \.detail]?.isFavorite = true
+        }
+        await store.send(.path(.popFrom(id: 0))) { $0.path.removeAll() }
+        await store.send(.productTapped(product)) {
+            $0.path.append(.detail(.init(product: product)))
+        }
+    }
+
+    @Test func failedCatalogRefreshRetainsPreviousResultsAndAllowsRetry() async {
+        var state = CatalogFeature.State()
+        state.searchQuery = "books"
+        state.loadedQuery = "books"
+        state.products = [makeProduct()]
+        let store = TestStore(initialState: state) {
+            CatalogFeature()
+        } withDependencies: {
+            $0.catalogClient.fetchProducts = { _ in throw NetworkError.serviceUnavailable }
+        }
+        await store.send(.refresh) { $0.isLoading = true }
+        await store.receive(\.response) {
+            $0.isLoading = false
+            $0.failure = .unavailable
+        }
+        store.dependencies.catalogClient.fetchProducts = { _ in [] }
+        await store.send(.refresh) {
+            $0.isLoading = true
+            $0.failure = nil
+        }
+        await store.receive(\.response) {
+            $0.isLoading = false
+            $0.products = []
+        }
     }
 
     private func makeProduct() -> Product {

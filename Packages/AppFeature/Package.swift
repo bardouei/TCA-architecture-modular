@@ -38,6 +38,7 @@ let package = Package(
             name: "AppFeatureTests",
             dependencies: [
                 "AppFeature",
+                "AppDependencies",
                 "AppClipFeature",
                 "DomainCore",
                 "NetworkCore",

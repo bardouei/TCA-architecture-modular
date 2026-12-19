@@ -49,3 +49,7 @@ Override `.postsClient` or `.catalogClient` in a `TestStore`. Use `TestClock` to
 ```sh
 swift test --package-path Packages/AppFeature
 ```
+
+Run the client tests in isolation with `swift test --package-path Packages/AppFeature --filter ClientIntegrationTests`. The tests use the production request builders and decoders with an injected in-memory transport. They do not contact the demo services.
+
+On macOS, `ScreenTests` measures SwiftUI layouts in an offscreen hosting view. It compares content heights across widths, row counts, and download states. These checks complement the app's UI tests, which exercise user interactions.
