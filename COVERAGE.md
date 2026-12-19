@@ -2,19 +2,19 @@
 
 2026-12-19 UTC · macOS 27.3 · arm64 · Debug
 
-**210 tests passed across 8 packages.** No failures or skips.
+**223 tests passed across 8 packages.** No failures or skips.
 
 | Package | Passed | Covered | Executable | Missed | Line coverage |
 |---|---:|---:|---:|---:|---:|
 | [AppClipFeature](Packages/AppClipFeature/COVERAGE.md) | 10 | 181 | 399 | 218 | 45.36% |
 | [AppDependencies](Packages/AppDependencies/COVERAGE.md) | 5 | 32 | 32 | 0 | 100.00% |
-| [AppFeature](Packages/AppFeature/COVERAGE.md) | 20 | 396 | 2011 | 1615 | 19.69% |
+| [AppFeature](Packages/AppFeature/COVERAGE.md) | 33 | 1584 | 2011 | 427 | 78.77% |
 | [BaseCore](Packages/BaseCore/COVERAGE.md) | 13 | 113 | 116 | 3 | 97.41% |
 | [DesignSystem](Packages/DesignSystem/COVERAGE.md) | 10 | 288 | 292 | 4 | 98.63% |
 | [DomainCore](Packages/DomainCore/COVERAGE.md) | 13 | 381 | 387 | 6 | 98.45% |
-| [NetworkCore](Packages/NetworkCore/COVERAGE.md) | 110 | 1627 | 1723 | 96 | 94.43% |
+| [NetworkCore](Packages/NetworkCore/COVERAGE.md) | 110 | 1628 | 1723 | 95 | 94.49% |
 | [StorageCore](Packages/StorageCore/COVERAGE.md) | 29 | 498 | 548 | 50 | 90.88% |
-| **Total** | **210** | **3516** | **5508** | **1992** | **63.83%** |
+| **Total** | **223** | **4705** | **5508** | **803** | **85.42%** |
 
 ## Method
 

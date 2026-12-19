@@ -2,7 +2,7 @@
 
 2026-12-19 UTC · macOS 27.3 · arm64 · Debug
 
-**94.43% line coverage** · 1627 of 1723 executable lines covered · 96 uncovered.
+**94.49% line coverage** · 1628 of 1723 executable lines covered · 95 uncovered.
 
 **110 tests passed**, 0 failed, 0 skipped in `NetworkCoreTests`.
 
@@ -52,8 +52,8 @@
 | [URLRequest+Extensions.swift](Sources/Data/Extensions/URLRequest+Extensions.swift) | 17 | 18 | 1 | 94.44% |
 | [NetworkCache.swift](Sources/Data/Cache/NetworkCache.swift) | 179 | 188 | 9 | 95.21% |
 | [RequestBuilder.swift](Sources/Data/Builders/RequestBuilder.swift) | 122 | 127 | 5 | 96.06% |
-| [NetworkError.swift](Sources/Domain/Models/NetworkError.swift) | 116 | 119 | 3 | 97.48% |
 | [RequestQueue.swift](Sources/Data/Queue/RequestQueue.swift) | 161 | 164 | 3 | 98.17% |
+| [NetworkError.swift](Sources/Domain/Models/NetworkError.swift) | 117 | 119 | 2 | 98.32% |
 | [URLSessionTransferDelegates.swift](Sources/Data/Clients/URLSessionTransferDelegates.swift) | 185 | 188 | 3 | 98.40% |
 | [AuthenticationInterceptor.swift](Sources/Data/Interceptors/AuthenticationInterceptor.swift) | 69 | 70 | 1 | 98.57% |
 | [AnyNetworkClient.swift](Sources/Data/Clients/AnyNetworkClient.swift) | 38 | 38 | 0 | 100.00% |
