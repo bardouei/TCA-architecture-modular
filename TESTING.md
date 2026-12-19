@@ -19,6 +19,7 @@ Use `xcrun simctl list devices available` to select a simulator. The main app te
 ```sh
 xcodebuild test -project TCAtest.xcodeproj -scheme TCAtest \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -parallel-testing-enabled NO \
   -only-testing:TCAtestTests -only-testing:TCAtestUITests/TCAtestUITests \
   CODE_SIGNING_ALLOWED=NO
 
@@ -51,6 +52,15 @@ CI runs the package matrix, simulator tests, App Clip build, static analysis and
 
 Xcode uses the checked-in workspace lockfile. Standalone SwiftPM test roots use their own resolution and can select different transitive versions. When comparing environments, record the toolchain, SDK, package pins and first failing diagnostic.
 
-The application CI commands resolve strictly from the workspace lockfile and pass `-skipMacroValidation` for the pinned SwiftPM macros on the fresh runner. The workflow retains a read-only repository token. Local Xcode settings continue to control macro approval during interactive builds. CI builds the test bundle in its own step and runs the three app tests on one simulator to avoid waiting for additional simulator clones.
+The application CI commands resolve strictly from the workspace lockfile and pass `-skipMacroValidation` for the pinned SwiftPM macros on the fresh runner. The workflow retains a read-only repository token. Local Xcode settings continue to control macro approval during interactive builds. CI builds the test bundles first, then runs the selected tests serially on one simulator.
+
+The [simulator job](.github/workflows/ci.yml) currently runs four tests. Its two filters select the following suites.
+
+| Filter | Tests | Coverage |
+|---|---:|---|
+| `TCAtestTests` | 2 | [Localization keys and message interpolation](TCAtestTests/TCAtestTests.swift) |
+| `TCAtestUITests/TCAtestUITests` | 2 | [Opening and closing an invoked post, navigating to the Modules tab](TCAtestUITests/TCAtestUITests.swift) |
+
+The UI filter selects a single class. Running the entire UI test target also includes [the separate launch test](TCAtestUITests/TCAtestUITestsLaunchTests.swift).
 
 Some SwiftPM versions copy the Core Data source model into the resource bundle. StorageCore uses an equivalent programmatic schema in that case. Build with Xcode or the Swift Build engine to check the compiled model, and use the native engine where available to exercise the alternate resource layout.
