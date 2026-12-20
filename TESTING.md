@@ -52,7 +52,7 @@ CI runs the package matrix, simulator tests, App Clip build, static analysis and
 
 Xcode uses the checked-in workspace lockfile. Standalone SwiftPM test roots use their own resolution and can select different transitive versions. When comparing environments, record the toolchain, SDK, package pins and first failing diagnostic.
 
-The application CI commands resolve strictly from the workspace lockfile and pass `-skipMacroValidation` for the pinned SwiftPM macros on the fresh runner. The workflow retains a read-only repository token. Local Xcode settings continue to control macro approval during interactive builds. CI builds the test bundles first, then runs the selected tests serially on one simulator.
+The application CI commands resolve strictly from the workspace lockfile and pass `-skipMacroValidation` for the pinned SwiftPM macros on the fresh runner. The workflow retains a read-only repository token. Local Xcode settings continue to control macro approval during interactive builds. CI boots a dedicated iPhone 17 before building, waits for boot to finish, and targets its UDID throughout. [The simulator script](Scripts/test-simulator.sh) runs the unit and UI suites serially with separate result bundles. Only an XCTest runner bootstrap crash in `handleStalledWait` before any UI case starts can trigger one clean restart of this disposable device. Other failures stop the job immediately. Failed test runs and bootstrap retries retain their logs and result bundles in the simulator-results artifact for seven days. The unsigned archive requires the package and application jobs to pass.
 
 The [simulator job](.github/workflows/ci.yml) currently runs four tests. Its two filters select the following suites.
 

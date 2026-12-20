@@ -45,6 +45,13 @@ jobs:
         run: |
           sudo xcode-select --switch /Applications/Xcode.app
           xcodebuild -version
+      - name: Create and warm a dedicated iPhone simulator
+        timeout-minutes: 6
+        run: |
+          device=$(xcrun simctl create "CI-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" com.apple.CoreSimulator.SimDeviceType.iPhone-17)
+          echo "TEST_DEVICE_ID=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device"
       - name: Resolve packages
         run: >-
           xcodebuild -resolvePackageDependencies
@@ -58,21 +65,19 @@ jobs:
           -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme TCAtest
-          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID"
           CODE_SIGNING_ALLOWED=NO
-      - name: Test main application
-        timeout-minutes: 10
-        run: >-
-          xcodebuild test-without-building
-          -skipMacroValidation
-          -disableAutomaticPackageResolution
-          -project TCAtest.xcodeproj
-          -scheme TCAtest
-          -destination 'platform=iOS Simulator,name=iPhone 17'
-          -parallel-testing-enabled NO
-          -only-testing:TCAtestTests
-          -only-testing:TCAtestUITests/TCAtestUITests
-          CODE_SIGNING_ALLOWED=NO
+      - name: Test main application and UI serially
+        timeout-minutes: 22
+        run: Scripts/test-simulator.sh
+      - name: Retain failure diagnostics and bootstrap retries
+        if: always() && (failure() || env.UI_BOOTSTRAP_RETRIED == 'true')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/simulator-results
+          retention-days: 7
+          if-no-files-found: warn
       - name: Build App Clip
         run: >-
           xcodebuild build
@@ -80,7 +85,7 @@ jobs:
           -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme MyAppClip
-          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID"
           CODE_SIGNING_ALLOWED=NO
       - name: Static analysis
         run: >-
@@ -89,10 +94,15 @@ jobs:
           -disableAutomaticPackageResolution
           -project TCAtest.xcodeproj
           -scheme TCAtest
-          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID"
           CODE_SIGNING_ALLOWED=NO
 
+      - name: Remove the job simulator
+        if: always() && env.TEST_DEVICE_ID != ''
+        run: xcrun simctl delete "$TEST_DEVICE_ID"
+
   archive:
+    needs: [packages, applications]
     name: Archive app and App Clip
     runs-on: xcode-27
     timeout-minutes: 60
